@@ -10,7 +10,9 @@ from backend.analytics import (
     get_top_revenue_products,
     generate_sales_summary,
     calculate_total_units_sold,
-    calculate_average_items_per_order
+    calculate_average_items_per_order,
+    calculate_total_customers,
+    calculate_average_orders_per_customer
 )
 
 
@@ -25,7 +27,6 @@ def test_calculate_total_revenue():
 
     assert result == 95.0
 
-
 def test_calculate_average_order_value():
 
     df = pd.DataFrame({
@@ -37,7 +38,6 @@ def test_calculate_average_order_value():
     result = calculate_average_order_value(df)
 
     assert result == 42.5
-
 
 def test_average_order_value_empty_dataframe():
 
@@ -51,7 +51,6 @@ def test_average_order_value_empty_dataframe():
 
     assert result == 0.0
 
-
 def test_average_order_value_missing_column():
 
     df = pd.DataFrame({
@@ -61,7 +60,6 @@ def test_average_order_value_missing_column():
 
     with pytest.raises(ValueError):
         calculate_average_order_value(df)
-
 
 def test_calculate_total_orders():
 
@@ -73,7 +71,6 @@ def test_calculate_total_orders():
 
     assert result == 3
 
-
 def test_calculate_total_orders_missing_column():
 
     df = pd.DataFrame({
@@ -84,7 +81,6 @@ def test_calculate_total_orders_missing_column():
 
     with pytest.raises(ValueError):
         calculate_total_orders(df)
-
 
 def test_get_top_selling_products():
 
@@ -104,7 +100,6 @@ def test_get_top_selling_products():
     assert result.iloc[1]["StockCode"] == "B02"
     assert result.iloc[1]["Quantity"] == 7
 
-
 def test_get_top_selling_products_invalid_top_n():
 
     df = pd.DataFrame({
@@ -118,7 +113,6 @@ def test_get_top_selling_products_invalid_top_n():
     with pytest.raises(ValueError):
         get_top_selling_products(df, top_n=0)
 
-
 def test_get_top_selling_products_missing_column():
 
     df = pd.DataFrame({
@@ -130,7 +124,6 @@ def test_get_top_selling_products_missing_column():
 
     with pytest.raises(ValueError):
         get_top_selling_products(df)
-
 
 def test_get_top_selling_products_empty_dataframe():
 
@@ -145,7 +138,6 @@ def test_get_top_selling_products_empty_dataframe():
     assert result.empty
     assert len(result) == 0
 
-
 def test_get_top_selling_products_top_n_exceeds_products():
 
     df = pd.DataFrame({
@@ -159,7 +151,6 @@ def test_get_top_selling_products_top_n_exceeds_products():
     assert len(result) == 3
     assert result.iloc[0]["StockCode"] == "B02"
     assert result.iloc[0]["Quantity"] == 10
-
 
 def test_get_top_selling_products_missing_description():
 
@@ -176,7 +167,6 @@ def test_get_top_selling_products_missing_description():
     assert result.iloc[0]["Quantity"] == 12
     assert pd.isna(result.iloc[0]["Description"])
 
-
 def test_get_top_selling_products_descending_order():
 
     df = pd.DataFrame({
@@ -190,7 +180,6 @@ def test_get_top_selling_products_descending_order():
     quantities = result["Quantity"].tolist()
 
     assert quantities == [50, 25, 10, 5]
-
 
 def test_get_top_revenue_products():
 
@@ -211,7 +200,6 @@ def test_get_top_revenue_products():
     assert result.iloc[1]["StockCode"] == "A01"
     assert result.iloc[1]["Revenue"] == 80.0
 
-
 def test_get_top_revenue_products_missing_column():
 
     df = pd.DataFrame({
@@ -222,7 +210,6 @@ def test_get_top_revenue_products_missing_column():
 
     with pytest.raises(ValueError, match="Eksik sutun: Price"):
         get_top_revenue_products(df)
-
 
 @pytest.mark.parametrize(
     "invalid_top_n",
@@ -240,7 +227,6 @@ def test_get_top_revenue_products_invalid_top_n(invalid_top_n):
     with pytest.raises(ValueError, match="top_n pozitif bir tam sayi olmalidir"):
         get_top_revenue_products(df, top_n=invalid_top_n)
 
-
 def test_get_top_revenue_products_empty_dataframe():
 
     df = pd.DataFrame(columns=[
@@ -255,7 +241,6 @@ def test_get_top_revenue_products_empty_dataframe():
     assert result.empty
     assert "Revenue" in result.columns
     assert len(result) == 0
-
 
 def test_get_top_revenue_products_does_not_modify_original():
 
@@ -274,11 +259,11 @@ def test_get_top_revenue_products_does_not_modify_original():
 
     assert "Revenue" not in df.columns
 
-
 def test_generate_sales_summary():
 
     df = pd.DataFrame({
         "Invoice": ["INV001", "INV001", "INV002"],
+        "Customer ID": [101, 101, 102],
         "StockCode": ["A01", "B02", "A01"],
         "Description": ["Kalem", "Defter", "Kalem"],
         "Quantity": [2, 1, 3],
@@ -298,11 +283,11 @@ def test_generate_sales_summary():
     assert result["top_revenue_products"][0]["StockCode"] == "A01"
     assert result["top_revenue_products"][0]["Revenue"] == 50.0
 
-
 def test_generate_sales_summary_json_serializable():
 
     df = pd.DataFrame({
         "Invoice": ["INV001", "INV002"],
+        "Customer ID": [101, 102],
         "StockCode": ["A01", "B02"],
         "Description": ["Kalem", "Defter"],
         "Quantity": [5, 2],
@@ -320,11 +305,11 @@ def test_generate_sales_summary_json_serializable():
     assert parsed_summary["total_revenue"] == 100.0
     assert len(parsed_summary["top_revenue_products"]) == 2
 
-
 def test_generate_sales_summary_metrics_consistency():
 
     df = pd.DataFrame({
         "Invoice": ["INV001", "INV001", "INV002"],
+        "Customer ID": [101, 101, 102],
         "StockCode": ["A01", "B02", "C03"],
         "Description": ["Kalem", "Defter", "Silgi"],
         "Quantity": [2, 1, 4],
@@ -340,11 +325,11 @@ def test_generate_sales_summary_metrics_consistency():
 
     assert summary["average_order_value"] == expected_average
 
-
 def test_generate_sales_summary_empty_dataframe():
 
     df = pd.DataFrame(columns=[
         "Invoice",
+        "Customer ID",
         "StockCode",
         "Description",
         "Quantity",
@@ -358,11 +343,11 @@ def test_generate_sales_summary_empty_dataframe():
     assert summary["total_orders"] == 0
     assert summary["top_revenue_products"] == []
 
-
 def test_generate_sales_summary_does_not_modify_original():
 
     df = pd.DataFrame({
         "Invoice": ["INV001", "INV002"],
+        "Customer ID": [101, 102],
         "StockCode": ["A01", "B02"],
         "Description": ["Kalem", "Defter"],
         "Quantity": [5, 2],
@@ -375,11 +360,11 @@ def test_generate_sales_summary_does_not_modify_original():
 
     pd.testing.assert_frame_equal(df, original_df)
 
-
 def test_generate_sales_summary_schema():
 
     df = pd.DataFrame({
         "Invoice": ["INV001", "INV002"],
+        "Customer ID": [101, 102],
         "StockCode": ["A01", "B02"],
         "Description": ["Kalem", "Defter"],
         "Quantity": [5, 2],
@@ -390,6 +375,7 @@ def test_generate_sales_summary_schema():
 
     expected_keys = {
         "total_revenue",
+        "total_customers",
         "average_order_value",
         "total_orders",
         "top_revenue_products",
@@ -405,15 +391,11 @@ def test_generate_sales_summary_schema():
     assert isinstance(summary["top_revenue_products"], list)
     assert isinstance(summary["total_units_sold"], int)
     assert summary["total_units_sold"] == 7
-    
     assert "average_items_per_order" in summary
-
-    assert isinstance(
-        summary["average_items_per_order"],
-        float
-    )
-
-
+    assert isinstance(summary["average_items_per_order"], float)
+    assert "total_customers" in summary
+    assert isinstance(summary["total_customers"], int)
+    assert summary["total_customers"] == 2
 
 def test_generate_sales_summary_missing_price_column():
 
@@ -427,11 +409,11 @@ def test_generate_sales_summary_missing_price_column():
     with pytest.raises(ValueError, match="Price"):
         generate_sales_summary(df)
 
-
 @pytest.mark.parametrize(
     "missing_column",
     [
         "Invoice",
+        "Customer ID",
         "StockCode",
         "Description",
         "Quantity",
@@ -443,6 +425,7 @@ def test_generate_sales_summary_missing_required_columns(
 ):
     df = pd.DataFrame({
         "Invoice": ["INV001", "INV002"],
+        "Customer ID": [101, 102],
         "StockCode": ["A01", "B02"],
         "Description": ["Kalem", "Defter"],
         "Quantity": [5, 2],
@@ -465,7 +448,6 @@ def test_calculate_total_units_sold():
     assert result == 15
     assert isinstance(result, int)
 
-
 def test_calculate_total_units_sold_missing_column():
 
     df = pd.DataFrame({
@@ -476,7 +458,6 @@ def test_calculate_total_units_sold_missing_column():
     with pytest.raises(ValueError, match="Quantity"):
         calculate_total_units_sold(df)
 
-
 def test_calculate_total_units_sold_empty_dataframe():
 
     df = pd.DataFrame(columns=["Quantity"])
@@ -485,7 +466,6 @@ def test_calculate_total_units_sold_empty_dataframe():
 
     assert result == 0
     assert isinstance(result, int)
-
 
 def test_calculate_total_units_sold_does_not_modify_original():
 
@@ -499,7 +479,6 @@ def test_calculate_total_units_sold_does_not_modify_original():
 
     pd.testing.assert_frame_equal(df, original_df)
 
-
 def test_calculate_average_items_per_order():
 
     df = pd.DataFrame({
@@ -512,7 +491,6 @@ def test_calculate_average_items_per_order():
     assert result == 7.5
     assert isinstance(result, float)
 
-
 def test_calculate_average_items_per_order_empty_dataframe():
 
     df = pd.DataFrame(columns=[
@@ -524,7 +502,6 @@ def test_calculate_average_items_per_order_empty_dataframe():
 
     assert result == 0.0
     assert isinstance(result, float)
-
 
 @pytest.mark.parametrize(
     "missing_column",
@@ -543,7 +520,6 @@ def test_calculate_average_items_per_order_missing_column(
     with pytest.raises(ValueError, match=missing_column):
         calculate_average_items_per_order(df)
 
-
 def test_calculate_average_items_per_order_does_not_modify_original():
 
     df = pd.DataFrame({
@@ -554,5 +530,165 @@ def test_calculate_average_items_per_order_does_not_modify_original():
     original_df = df.copy(deep=True)
 
     calculate_average_items_per_order(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+def test_generate_sales_summary_average_items_value():
+
+    df = pd.DataFrame({
+        "Invoice": ["INV001", "INV001", "INV002"],
+        "Customer ID": [101, 101, 102],
+        "StockCode": ["P001", "P002", "P003"],
+        "Description": ["Product A", "Product B", "Product C"],
+        "Quantity": [5, 3, 7],
+        "Price": [10.0, 20.0, 5.0]
+    })
+
+    summary = generate_sales_summary(df)
+
+    assert summary["average_items_per_order"] == 7.5
+
+def test_calculate_total_customers():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, 101, 103, 102]
+    })
+
+    result = calculate_total_customers(df)
+
+    assert result == 3
+    assert isinstance(result, int)
+
+def test_calculate_total_customers_with_missing_values():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, None, 101, None, 103]
+    })
+
+    result = calculate_total_customers(df)
+
+    assert result == 3
+    assert isinstance(result, int)
+
+def test_calculate_total_customers_missing_column():
+
+    df = pd.DataFrame({
+        "Invoice": ["INV001", "INV002"],
+        "Quantity": [5, 3]
+    })
+
+    with pytest.raises(ValueError, match="Customer ID"):
+        calculate_total_customers(df)
+
+def test_calculate_total_customers_empty_dataframe():
+
+    df = pd.DataFrame(columns=["Customer ID"])
+
+    result = calculate_total_customers(df)
+
+    assert result == 0
+    assert isinstance(result, int)
+
+def test_calculate_total_customers_does_not_modify_original():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, None, 101, 103]
+    })
+
+    original_df = df.copy(deep=True)
+
+    calculate_total_customers(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+def test_calculate_average_orders_per_customer():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004"
+        ],
+        "Customer ID": [101, 101, 101, 102, 102]
+    })
+
+    result = calculate_average_orders_per_customer(df)
+
+    assert result == 2.0
+    assert isinstance(result, float)
+
+def test_calculate_average_orders_per_customer_with_missing_values():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004",
+            "INV005",
+            "INV006"
+        ],
+        "Customer ID": [101, 101, 102, None, 103, None]
+    })
+
+    result = calculate_average_orders_per_customer(df)
+
+    assert result == 1.33
+    assert isinstance(result, float)
+
+def test_calculate_average_orders_per_customer_all_missing_customers():
+
+    df = pd.DataFrame({
+        "Invoice": ["INV001", "INV002", "INV003"],
+        "Customer ID": [None, None, None]
+    })
+
+    result = calculate_average_orders_per_customer(df)
+
+    assert result == 0.0
+    assert isinstance(result, float)
+
+def test_calculate_average_orders_per_customer_empty_dataframe():
+
+    df = pd.DataFrame(columns=[
+        "Invoice",
+        "Customer ID"
+    ])
+
+    result = calculate_average_orders_per_customer(df)
+
+    assert result == 0.0
+    assert isinstance(result, float)
+
+@pytest.mark.parametrize("missing_column", [
+    "Invoice",
+    "Customer ID"
+])
+def test_calculate_average_orders_per_customer_missing_columns(
+    missing_column
+):
+
+    df = pd.DataFrame({
+        "Invoice": ["INV001", "INV002"],
+        "Customer ID": [101, 102]
+    })
+
+    df = df.drop(columns=[missing_column])
+
+    with pytest.raises(ValueError, match=missing_column):
+        calculate_average_orders_per_customer(df)
+
+def test_calculate_average_orders_per_customer_does_not_modify_original():
+
+    df = pd.DataFrame({
+        "Invoice": ["INV001", "INV002", "INV003", "INV004"],
+        "Customer ID": [101, None, 102, 101]
+    })
+
+    original_df = df.copy(deep=True)
+
+    calculate_average_orders_per_customer(df)
 
     pd.testing.assert_frame_equal(df, original_df)

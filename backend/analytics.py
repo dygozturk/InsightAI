@@ -161,6 +161,7 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
     )
     total_units_sold = calculate_total_units_sold(df)
     average_items_per_order = calculate_average_items_per_order(df)
+    total_customers = calculate_total_customers(df)
 
     summary = {
         "total_revenue": round(float(total_revenue), 2),
@@ -170,7 +171,8 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
             orient="records"
         ),
         "total_units_sold": total_units_sold,
-        "average_items_per_order": average_items_per_order
+        "average_items_per_order": average_items_per_order,
+        "total_customers": total_customers
     }
 
     return summary
@@ -201,3 +203,30 @@ def calculate_average_items_per_order(df: pd.DataFrame) -> float:
     average_items = total_units / total_orders
 
     return round(float(average_items), 2)
+
+
+def calculate_total_customers(df: pd.DataFrame) -> int:
+
+    if "Customer ID" not in df.columns:
+        raise ValueError("Missing required column: Customer ID")
+
+    total_customers = df["Customer ID"].nunique()
+
+    return int(total_customers)
+
+def calculate_average_orders_per_customer(
+    df: pd.DataFrame
+) -> float:
+
+    total_customers = calculate_total_customers(df)
+
+    known_customers_df = df.dropna(subset=["Customer ID"])
+
+    total_orders = calculate_total_orders(known_customers_df)
+
+    if total_customers == 0:
+        return 0.0
+
+    average_orders = total_orders / total_customers
+
+    return round(float(average_orders), 2)

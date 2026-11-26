@@ -221,6 +221,12 @@ def main():
     
     total_orders = calculate_total_orders(cleaned_df)
     print(f"Toplam benzersiz siparis sayisi: {total_orders}")
+    
+    print(
+        f"Toplam benzersiz musteri sayisi: "
+        f"{sales_summary['total_customers']:,}"
+    )
+
 
     print("\n--- EN COK SATILAN 10 URUN ---")
 
