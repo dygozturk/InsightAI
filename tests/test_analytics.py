@@ -405,6 +405,14 @@ def test_generate_sales_summary_schema():
     assert isinstance(summary["top_revenue_products"], list)
     assert isinstance(summary["total_units_sold"], int)
     assert summary["total_units_sold"] == 7
+    
+    assert "average_items_per_order" in summary
+
+    assert isinstance(
+        summary["average_items_per_order"],
+        float
+    )
+
 
 
 def test_generate_sales_summary_missing_price_column():
