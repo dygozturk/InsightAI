@@ -227,6 +227,10 @@ def main():
         f"{sales_summary['total_customers']:,}"
     )
 
+    print(
+        f"Musteri basina ortalama siparis sayisi: "
+        f"{sales_summary['average_orders_per_customer']:,.2f}"
+    )
 
     print("\n--- EN COK SATILAN 10 URUN ---")
 

@@ -12,7 +12,8 @@ from backend.analytics import (
     calculate_total_units_sold,
     calculate_average_items_per_order,
     calculate_total_customers,
-    calculate_average_orders_per_customer
+    calculate_average_orders_per_customer,
+    calculate_repeat_customers
 )
 
 
@@ -380,7 +381,8 @@ def test_generate_sales_summary_schema():
         "total_orders",
         "top_revenue_products",
         "total_units_sold",
-        "average_items_per_order"
+        "average_items_per_order",
+        "average_orders_per_customer"
     }
 
     assert set(summary.keys()) == expected_keys
@@ -396,6 +398,8 @@ def test_generate_sales_summary_schema():
     assert "total_customers" in summary
     assert isinstance(summary["total_customers"], int)
     assert summary["total_customers"] == 2
+    assert "average_orders_per_customer" in summary
+    assert isinstance(summary["average_orders_per_customer"], float)
 
 def test_generate_sales_summary_missing_price_column():
 
@@ -692,3 +696,37 @@ def test_calculate_average_orders_per_customer_does_not_modify_original():
     calculate_average_orders_per_customer(df)
 
     pd.testing.assert_frame_equal(df, original_df)
+
+def test_generate_sales_summary_average_orders_per_customer_value():
+
+    df = pd.DataFrame({
+        "Invoice": ["INV001", "INV002", "INV003", "INV004"],
+        "Customer ID": [101, 101, 102, None],
+        "StockCode": ["A01", "B02", "C03", "D04"],
+        "Description": ["Kalem", "Defter", "Silgi", "Cetvel"],
+        "Quantity": [5, 2, 3, 4],
+        "Price": [10.0, 25.0, 5.0, 15.0]
+    })
+
+    summary = generate_sales_summary(df)
+
+    assert summary["average_orders_per_customer"] == 1.5
+
+def test_calculate_repeat_customers():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 101, 102, 102, 103],
+        "Invoice": [
+            "INV001",
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004",
+            "INV005"
+        ]
+    })
+
+    result = calculate_repeat_customers(df)
+
+    assert result == 2
+    assert isinstance(result, int)

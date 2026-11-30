@@ -162,6 +162,7 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
     total_units_sold = calculate_total_units_sold(df)
     average_items_per_order = calculate_average_items_per_order(df)
     total_customers = calculate_total_customers(df)
+    average_orders_per_customer = calculate_average_orders_per_customer(df)
 
     summary = {
         "total_revenue": round(float(total_revenue), 2),
@@ -172,7 +173,8 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
         ),
         "total_units_sold": total_units_sold,
         "average_items_per_order": average_items_per_order,
-        "total_customers": total_customers
+        "total_customers": total_customers,
+        "average_orders_per_customer": average_orders_per_customer
     }
 
     return summary
@@ -230,3 +232,25 @@ def calculate_average_orders_per_customer(
     average_orders = total_orders / total_customers
 
     return round(float(average_orders), 2)
+
+def calculate_repeat_customers(df: pd.DataFrame) -> int:
+    """
+    Birden fazla benzersiz siparis veren
+    musterilerin sayisini hesaplar.
+    """
+
+    required_columns = ["Customer ID", "Invoice"]
+
+    for column in required_columns:
+        if column not in df.columns:
+            raise ValueError(f"Missing required column: {column}")
+
+    known_customers_df = df.dropna(subset=["Customer ID"])
+
+    orders_per_customer = (
+        known_customers_df.groupby("Customer ID")["Invoice"].nunique()
+    )
+
+    repeat_customers = (orders_per_customer > 1).sum()
+
+    return int(repeat_customers)
