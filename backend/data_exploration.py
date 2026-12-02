@@ -231,16 +231,24 @@ def main():
         f"Musteri basina ortalama siparis sayisi: "
         f"{sales_summary['average_orders_per_customer']:,.2f}"
     )
+    
+    print(
+        f"Tekrar alisveris yapan musteri sayisi: "
+        f"{sales_summary['repeat_customers']:,}"
+    )
+    
+    print(
+        f"Tekrar alisveris yapan musteri orani: "
+        f"{sales_summary['repeat_customer_rate']:,.2f}%"
+    )
 
     print("\n--- EN COK SATILAN 10 URUN ---")
-
     top_products = get_top_selling_products(
         cleaned_df,
         top_n=10
     )
 
     print(top_products.to_string(index=False))
-
 
     # En yuksek gelir getiren 10 urun
     top_revenue_products = get_top_revenue_products(

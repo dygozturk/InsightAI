@@ -163,6 +163,8 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
     average_items_per_order = calculate_average_items_per_order(df)
     total_customers = calculate_total_customers(df)
     average_orders_per_customer = calculate_average_orders_per_customer(df)
+    repeat_customers = calculate_repeat_customers(df)
+    repeat_customer_rate = calculate_repeat_customer_rate(df)
 
     summary = {
         "total_revenue": round(float(total_revenue), 2),
@@ -174,7 +176,9 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
         "total_units_sold": total_units_sold,
         "average_items_per_order": average_items_per_order,
         "total_customers": total_customers,
-        "average_orders_per_customer": average_orders_per_customer
+        "average_orders_per_customer": average_orders_per_customer,
+        "repeat_customers": repeat_customers,
+        "repeat_customer_rate": repeat_customer_rate
     }
 
     return summary
@@ -254,3 +258,46 @@ def calculate_repeat_customers(df: pd.DataFrame) -> int:
     repeat_customers = (orders_per_customer > 1).sum()
 
     return int(repeat_customers)
+
+def calculate_repeat_customer_rate(df: pd.DataFrame) -> float:
+    """
+    Tekrar alisveris yapan musterilerin
+    toplam musterilere oranini yuzdesel olarak hesaplar.
+    """
+
+    total_customers = calculate_total_customers(df)
+    repeat_customers = calculate_repeat_customers(df)
+
+    if total_customers == 0:
+        return 0.0
+
+    repeat_customer_rate = (
+        repeat_customers / total_customers
+    ) * 100
+
+    return round(float(repeat_customer_rate), 2)
+
+def calculate_average_revenue_per_customer(
+    df: pd.DataFrame
+) -> float:
+    """
+    Kimligi bilinen musterilerden elde edilen
+    musteri basina ortalama satis gelirini hesaplar.
+    """
+
+    total_customers = calculate_total_customers(df)
+
+    known_customers_df = df.dropna(
+        subset=["Customer ID"]
+    )
+
+    total_revenue = calculate_total_revenue(
+        known_customers_df
+    )
+
+    if total_customers == 0:
+        return 0.0
+
+    average_revenue = total_revenue / total_customers
+
+    return round(float(average_revenue), 2)
