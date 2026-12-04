@@ -15,7 +15,13 @@ from backend.analytics import (
     calculate_average_orders_per_customer,
     calculate_repeat_customers,
     calculate_repeat_customer_rate,
-    calculate_average_revenue_per_customer
+    calculate_average_revenue_per_customer,
+    get_top_revenue_customers,
+    calculate_top_customer_revenue_share,
+    calculate_average_units_per_customer,
+    calculate_single_purchase_customers,
+    calculate_single_purchase_customer_rate,
+    calculate_daily_revenue
 )
 
 
@@ -386,7 +392,13 @@ def test_generate_sales_summary_schema():
         "average_items_per_order",
         "average_orders_per_customer",
         "repeat_customers",
-        "repeat_customer_rate"
+        "repeat_customer_rate",
+        "average_revenue_per_customer",
+        "top_revenue_customers",
+        "top_customer_revenue_share",
+        "average_units_per_customer",
+        "single_purchase_customers",
+        "single_purchase_customer_rate"
     }
 
     assert set(summary.keys()) == expected_keys
@@ -406,6 +418,10 @@ def test_generate_sales_summary_schema():
     assert isinstance(summary["average_orders_per_customer"], float)
     assert isinstance(summary["repeat_customers"], int)
     assert isinstance(summary["repeat_customer_rate"], float)
+    assert isinstance(summary["average_revenue_per_customer"], float)
+    assert isinstance(summary["average_units_per_customer"], float)
+    assert isinstance(summary["single_purchase_customers"], int)
+    assert isinstance(summary["single_purchase_customer_rate"], float)
 
 def test_generate_sales_summary_missing_price_column():
 
@@ -1076,3 +1092,1205 @@ def test_calculate_average_revenue_per_customer_rounding():
 
     assert result == 100.33
     assert isinstance(result, float)
+
+def test_calculate_average_revenue_per_customer_with_missing_ids():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 102, None, None],
+        "Quantity": [2, 3, 4, 5, 2],
+        "Price": [100.0, 50.0, 50.0, 70.0, 100.0]
+    })
+
+    result = calculate_average_revenue_per_customer(df)
+
+    assert result == 275.0
+    assert isinstance(result, float)
+
+def test_calculate_average_revenue_per_customer_all_missing_ids():
+
+    df = pd.DataFrame({
+        "Customer ID": [None, None, None],
+        "Quantity": [2, 3, 4],
+        "Price": [100.0, 50.0, 50.0]
+    })
+
+    result = calculate_average_revenue_per_customer(df)
+
+    assert result == 0.0
+    assert isinstance(result, float)
+
+def test_calculate_average_revenue_per_customer_empty_dataframe():
+
+    df = pd.DataFrame(
+        columns=["Customer ID", "Quantity", "Price"]
+    )
+
+    result = calculate_average_revenue_per_customer(df)
+
+    assert result == 0.0
+    assert isinstance(result, float)
+
+@pytest.mark.parametrize(
+    "missing_column",
+    ["Customer ID", "Quantity", "Price"]
+)
+def test_calculate_average_revenue_per_customer_missing_columns(
+    missing_column
+):
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 102],
+        "Quantity": [2, 3, 4],
+        "Price": [100.0, 50.0, 50.0]
+    })
+
+    df = df.drop(columns=[missing_column])
+
+    with pytest.raises(ValueError, match=missing_column):
+        calculate_average_revenue_per_customer(df)
+
+def test_calculate_average_revenue_per_customer_does_not_modify_original():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, None, 102],
+        "Quantity": [2, 3, 5, 4],
+        "Price": [100.0, 50.0, 70.0, 50.0]
+    })
+
+    original_df = df.copy(deep=True)
+
+    calculate_average_revenue_per_customer(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+def test_generate_sales_summary_average_revenue_per_customer_value():
+
+    df = pd.DataFrame({
+        "Invoice": ["INV001", "INV001", "INV002", "INV003"],
+        "Customer ID": [101, 101, 102, None],
+        "StockCode": ["P001", "P002", "P003", "P004"],
+        "Description": ["Kalem", "Defter", "Silgi", "Cetvel"],
+        "Quantity": [2, 3, 4, 5],
+        "Price": [100.0, 50.0, 50.0, 70.0]
+    })
+
+    summary = generate_sales_summary(df)
+
+    assert summary["average_revenue_per_customer"] == 275.0
+
+def test_get_top_revenue_customers():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, 101, 103],
+        "Quantity": [2, 5, 3, 4],
+        "Price": [100.0, 100.0, 50.0, 50.0]
+    })
+
+    result = get_top_revenue_customers(df)
+
+    assert isinstance(result, pd.DataFrame)
+    assert len(result) == 3
+    assert list(result.columns) == ["Customer ID", "Revenue"]
+
+    assert result["Customer ID"].tolist() == [102, 101, 103]
+    assert result["Revenue"].tolist() == [500.0, 350.0, 200.0]
+
+def test_get_top_revenue_customers_sorted_descending():
+
+    df = pd.DataFrame({
+        "Customer ID": [103, 101, 104, 102, 101],
+        "Quantity": [1, 2, 3, 4, 5],
+        "Price": [50.0, 100.0, 100.0, 100.0, 100.0]
+    })
+
+    result = get_top_revenue_customers(df)
+
+    assert result["Revenue"].is_monotonic_decreasing
+
+    assert result["Customer ID"].tolist() == [
+        101, 102, 104, 103
+    ]
+
+def test_get_top_revenue_customers_top_n():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, 103, 104, 105],
+        "Quantity": [2, 5, 3, 4, 1],
+        "Price": [100.0, 100.0, 100.0, 100.0, 100.0]
+    })
+
+    result = get_top_revenue_customers(df, top_n=3)
+
+    assert len(result) == 3
+    assert result["Customer ID"].tolist() == [102, 104, 103]
+    assert result["Revenue"].tolist() == [500.0, 400.0, 300.0]
+
+@pytest.mark.parametrize("invalid_top_n", [0, -1, -5])
+def test_get_top_revenue_customers_invalid_top_n(
+    invalid_top_n
+):
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, 103],
+        "Quantity": [2, 5, 3],
+        "Price": [100.0, 100.0, 50.0]
+    })
+
+    with pytest.raises(
+        ValueError,
+        match="top_n must be greater than 0"
+    ):
+        get_top_revenue_customers(
+            df,
+            top_n=invalid_top_n
+        )
+
+def test_get_top_revenue_customers_with_missing_ids():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, None, 102, 101, None, 103],
+        "Quantity": [2, 10, 5, 3, 8, 4],
+        "Price": [100.0, 100.0, 100.0, 50.0, 100.0, 50.0]
+    })
+
+    result = get_top_revenue_customers(df)
+
+    assert len(result) == 3
+    assert result["Customer ID"].notna().all()
+
+    assert result["Customer ID"].tolist() == [102, 101, 103]
+    assert result["Revenue"].tolist() == [500.0, 350.0, 200.0]
+
+def test_get_top_revenue_customers_empty_dataframe():
+
+    df = pd.DataFrame(
+        columns=["Customer ID", "Quantity", "Price"]
+    )
+
+    result = get_top_revenue_customers(df)
+
+    assert isinstance(result, pd.DataFrame)
+    assert result.empty
+    assert list(result.columns) == ["Customer ID", "Revenue"]
+
+@pytest.mark.parametrize(
+    "missing_column",
+    ["Customer ID", "Quantity", "Price"]
+)
+def test_get_top_revenue_customers_missing_columns(
+    missing_column
+):
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, 103],
+        "Quantity": [2, 5, 3],
+        "Price": [100.0, 100.0, 50.0]
+    })
+
+    df = df.drop(columns=[missing_column])
+
+    with pytest.raises(ValueError, match=missing_column):
+        get_top_revenue_customers(df)
+
+def test_get_top_revenue_customers_does_not_modify_original():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, None, 101],
+        "Quantity": [2, 5, 4, 3],
+        "Price": [100.0, 100.0, 70.0, 50.0]
+    })
+
+    original_df = df.copy(deep=True)
+
+    get_top_revenue_customers(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+def test_generate_sales_summary_top_revenue_customers_value():
+
+    df = pd.DataFrame({
+        "Invoice": ["INV001", "INV001", "INV002", "INV003"],
+        "Customer ID": [101, 101, 102, None],
+        "StockCode": ["P001", "P002", "P003", "P004"],
+        "Description": ["Kalem", "Defter", "Silgi", "Cetvel"],
+        "Quantity": [2, 3, 4, 5],
+        "Price": [100.0, 50.0, 100.0, 200.0]
+    })
+
+    summary = generate_sales_summary(df)
+
+    assert summary["top_revenue_customers"] == [
+        {"Customer ID": 102, "Revenue": 400.0},
+        {"Customer ID": 101, "Revenue": 350.0}
+    ]
+
+def test_calculate_top_customer_revenue_share():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, 103, 104],
+        "Quantity": [5, 3, 1, 1],
+        "Price": [100.0, 100.0, 100.0, 100.0]
+    })
+
+    result = calculate_top_customer_revenue_share(
+        df,
+        top_n=2
+    )
+
+    assert result == 80.0
+    assert isinstance(result, float)
+
+def test_calculate_top_customer_revenue_share_rounding():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, 103],
+        "Quantity": [1, 1, 1],
+        "Price": [100.0, 100.0, 100.0]
+    })
+
+    result = calculate_top_customer_revenue_share(
+        df,
+        top_n=1
+    )
+
+    assert result == 33.33
+    assert isinstance(result, float)
+
+@pytest.mark.parametrize(
+    "top_n, expected_share",
+    [
+        (1, 40.0),
+        (2, 70.0),
+        (3, 90.0),
+        (4, 100.0),
+        (10, 100.0)
+    ]
+)
+def test_calculate_top_customer_revenue_share_top_n(
+    top_n, expected_share
+):
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, 103, 104],
+        "Quantity": [4, 3, 2, 1],
+        "Price": [100.0, 100.0, 100.0, 100.0]
+    })
+
+    result = calculate_top_customer_revenue_share(
+        df,
+        top_n=top_n
+    )
+
+    assert result == expected_share
+    assert isinstance(result, float)
+
+@pytest.mark.parametrize("invalid_top_n", [0, -1, -5])
+def test_calculate_top_customer_revenue_share_invalid_top_n(
+    invalid_top_n
+):
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, 103],
+        "Quantity": [4, 3, 2],
+        "Price": [100.0, 100.0, 100.0]
+    })
+
+    with pytest.raises(
+        ValueError,
+        match="top_n must be greater than 0"
+    ):
+        calculate_top_customer_revenue_share(
+            df,
+            top_n=invalid_top_n
+        )
+
+def test_calculate_top_customer_revenue_share_with_missing_ids():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, 103, None],
+        "Quantity": [4, 3, 1, 2],
+        "Price": [100.0, 100.0, 100.0, 100.0]
+    })
+
+    result = calculate_top_customer_revenue_share(
+        df,
+        top_n=2
+    )
+
+    assert result == 70.0
+    assert isinstance(result, float)
+
+def test_calculate_top_customer_revenue_share_all_missing_ids():
+
+    df = pd.DataFrame({
+        "Customer ID": [None, None, None],
+        "Quantity": [4, 3, 2],
+        "Price": [100.0, 100.0, 100.0]
+    })
+
+    result = calculate_top_customer_revenue_share(df)
+
+    assert result == 0.0
+    assert isinstance(result, float)
+
+def test_calculate_top_customer_revenue_share_zero_revenue():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, 103],
+        "Quantity": [2, 3, 4],
+        "Price": [0.0, 0.0, 0.0]
+    })
+
+    result = calculate_top_customer_revenue_share(df)
+
+    assert result == 0.0
+    assert isinstance(result, float)
+
+def test_calculate_top_customer_revenue_share_empty_dataframe():
+
+    df = pd.DataFrame(
+        columns=["Customer ID", "Quantity", "Price"]
+    )
+
+    result = calculate_top_customer_revenue_share(df)
+
+    assert result == 0.0
+    assert isinstance(result, float)
+
+@pytest.mark.parametrize(
+    "missing_column",
+    ["Customer ID", "Quantity", "Price"]
+)
+def test_calculate_top_customer_revenue_share_missing_columns(
+    missing_column
+):
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, 103],
+        "Quantity": [4, 3, 2],
+        "Price": [100.0, 100.0, 100.0]
+    })
+
+    df = df.drop(columns=[missing_column])
+
+    with pytest.raises(
+        ValueError,
+        match=missing_column
+    ):
+        calculate_top_customer_revenue_share(df)
+
+def test_calculate_top_customer_revenue_share_does_not_modify_original():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, None, 101],
+        "Quantity": [4, 3, 2, 1],
+        "Price": [100.0, 100.0, 70.0, 50.0]
+    })
+
+    original_df = df.copy(deep=True)
+
+    calculate_top_customer_revenue_share(
+        df,
+        top_n=2
+    )
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+def test_generate_sales_summary_top_customer_revenue_share_value():
+
+    df = pd.DataFrame({
+        "Invoice": ["INV001", "INV001", "INV002", "INV003"],
+        "Customer ID": [101, 101, 102, None],
+        "StockCode": ["P001", "P002", "P003", "P004"],
+        "Description": ["Kalem", "Defter", "Silgi", "Cetvel"],
+        "Quantity": [2, 3, 4, 5],
+        "Price": [100.0, 50.0, 100.0, 50.0]
+    })
+
+    summary = generate_sales_summary(df)
+
+    assert summary["top_customer_revenue_share"] == 75.0
+
+def test_calculate_average_units_per_customer():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 102, 103],
+        "Quantity": [10, 20, 15, 15]
+    })
+
+    result = calculate_average_units_per_customer(df)
+
+    assert result == 20.0
+    assert isinstance(result, float)
+
+def test_calculate_average_units_per_customer_rounding():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, 103],
+        "Quantity": [10, 10, 11]
+    })
+
+    result = calculate_average_units_per_customer(df)
+
+    assert result == 10.33
+    assert isinstance(result, float)
+
+def test_calculate_average_units_per_customer_with_missing_ids():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 102, None, None],
+        "Quantity": [10, 20, 30, 15, 25]
+    })
+
+    result = calculate_average_units_per_customer(df)
+
+    assert result == 30.0
+    assert isinstance(result, float)
+
+def test_calculate_average_units_per_customer_all_missing_ids():
+
+    df = pd.DataFrame({
+        "Customer ID": [None, None, None],
+        "Quantity": [10, 20, 30]
+    })
+
+    result = calculate_average_units_per_customer(df)
+
+    assert result == 0.0
+    assert isinstance(result, float)
+
+def test_calculate_average_units_per_customer_empty_dataframe():
+
+    df = pd.DataFrame(
+        columns=["Customer ID", "Quantity"]
+    )
+
+    result = calculate_average_units_per_customer(df)
+
+    assert result == 0.0
+    assert isinstance(result, float)
+
+@pytest.mark.parametrize(
+    "missing_column",
+    ["Customer ID", "Quantity"]
+)
+def test_calculate_average_units_per_customer_missing_columns(
+    missing_column
+):
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, 103],
+        "Quantity": [10, 20, 30]
+    })
+
+    df = df.drop(columns=[missing_column])
+
+    with pytest.raises(
+        ValueError,
+        match=missing_column
+    ):
+        calculate_average_units_per_customer(df)
+
+def test_calculate_average_units_per_customer_does_not_modify_original():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, None, 102],
+        "Quantity": [10, 20, 30, 40]
+    })
+
+    original_df = df.copy(deep=True)
+
+    calculate_average_units_per_customer(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+def test_generate_sales_summary_average_units_per_customer_value():
+
+    df = pd.DataFrame({
+        "Invoice": ["INV001", "INV001", "INV002", "INV003"],
+        "Customer ID": [101, 101, 102, None],
+        "StockCode": ["P001", "P002", "P003", "P004"],
+        "Description": ["Kalem", "Defter", "Silgi", "Cetvel"],
+        "Quantity": [10, 20, 30, 40],
+        "Price": [10.0, 20.0, 5.0, 15.0]
+    })
+
+    summary = generate_sales_summary(df)
+
+    assert summary["average_units_per_customer"] == 30.0
+
+def test_calculate_single_purchase_customers():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 102, 103, 104, 104],
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004",
+            "INV005",
+            "INV005"
+        ]
+    })
+
+    result = calculate_single_purchase_customers(df)
+
+    assert result == 3
+    assert isinstance(result, int)
+
+def test_calculate_single_purchase_customers_with_missing_ids():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 102, 103, None, None],
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004",
+            "INV005",
+            "INV006"
+        ]
+    })
+
+    result = calculate_single_purchase_customers(df)
+
+    assert result == 2
+    assert isinstance(result, int)
+
+def test_calculate_single_purchase_customers_duplicate_invoices():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 101, 102, 102],
+        "Invoice": [
+            "INV001",
+            "INV001",
+            "INV001",
+            "INV002",
+            "INV002"
+        ]
+    })
+
+    result = calculate_single_purchase_customers(df)
+
+    assert result == 2
+    assert isinstance(result, int)
+
+def test_calculate_single_purchase_customers_all_repeat_customers():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 102, 102, 103, 103],
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004",
+            "INV005",
+            "INV006"
+        ]
+    })
+
+    result = calculate_single_purchase_customers(df)
+
+    assert result == 0
+    assert isinstance(result, int)
+
+def test_calculate_single_purchase_customers_all_single_purchase():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, 103, 104],
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004"
+        ]
+    })
+
+    result = calculate_single_purchase_customers(df)
+
+    assert result == 4
+    assert isinstance(result, int)
+
+def test_calculate_single_purchase_customers_all_missing_ids():
+
+    df = pd.DataFrame({
+        "Customer ID": [None, None, None],
+        "Invoice": ["INV001", "INV002", "INV003"]
+    })
+
+    result = calculate_single_purchase_customers(df)
+
+    assert result == 0
+    assert isinstance(result, int)
+
+def test_calculate_single_purchase_customers_empty_dataframe():
+
+    df = pd.DataFrame(
+        columns=["Customer ID", "Invoice"]
+    )
+
+    result = calculate_single_purchase_customers(df)
+
+    assert result == 0
+    assert isinstance(result, int)
+
+@pytest.mark.parametrize(
+    "missing_column",
+    ["Customer ID", "Invoice"]
+)
+def test_calculate_single_purchase_customers_missing_columns(
+    missing_column
+):
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 102],
+        "Invoice": ["INV001", "INV002", "INV003"]
+    })
+
+    df = df.drop(columns=[missing_column])
+
+    with pytest.raises(ValueError, match=missing_column):
+        calculate_single_purchase_customers(df)
+
+def test_calculate_single_purchase_customers_does_not_modify_original():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, None, 102],
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004"
+        ]
+    })
+
+    original_df = df.copy(deep=True)
+
+    calculate_single_purchase_customers(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+def test_generate_sales_summary_single_purchase_customers_value():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001", "INV001", "INV002",
+            "INV003", "INV004", "INV005"
+        ],
+        "Customer ID": [101, 101, 101, 102, 103, None],
+        "StockCode": [
+            "P001", "P002", "P003",
+            "P004", "P005", "P006"
+        ],
+        "Description": [
+            "Kalem", "Defter", "Silgi",
+            "Cetvel", "Kitap", "Dosya"
+        ],
+        "Quantity": [5, 3, 2, 4, 6, 1],
+        "Price": [10.0, 20.0, 5.0, 15.0, 30.0, 8.0]
+    })
+
+    summary = generate_sales_summary(df)
+
+    assert summary["single_purchase_customers"] == 2
+
+def test_calculate_single_purchase_customer_rate():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 102, 103, 104],
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004",
+            "INV005"
+        ]
+    })
+
+    result = calculate_single_purchase_customer_rate(df)
+
+    assert result == 75.0
+    assert isinstance(result, float)
+
+def test_calculate_single_purchase_customer_rate_rounding():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 102, 103],
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004"
+        ]
+    })
+
+    result = calculate_single_purchase_customer_rate(df)
+
+    assert result == 66.67
+    assert isinstance(result, float)
+
+def test_calculate_single_purchase_customer_rate_with_missing_ids():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 102, 103, None, None],
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004",
+            "INV005",
+            "INV006"
+        ]
+    })
+
+    result = calculate_single_purchase_customer_rate(df)
+
+    assert result == 66.67
+    assert isinstance(result, float)
+
+def test_calculate_single_purchase_customer_rate_zero():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 102, 102, 103, 103],
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004",
+            "INV005",
+            "INV006"
+        ]
+    })
+
+    result = calculate_single_purchase_customer_rate(df)
+
+    assert result == 0.0
+    assert isinstance(result, float)
+
+def test_calculate_single_purchase_customer_rate_all_single_purchase():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 102, 103, 104],
+        "Invoice": [
+            "INV001",
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004"
+        ]
+    })
+
+    result = calculate_single_purchase_customer_rate(df)
+
+    assert result == 100.0
+    assert isinstance(result, float)
+
+def test_calculate_single_purchase_customer_rate_all_missing_ids():
+
+    df = pd.DataFrame({
+        "Customer ID": [None, None, None],
+        "Invoice": ["INV001", "INV002", "INV003"]
+    })
+
+    result = calculate_single_purchase_customer_rate(df)
+
+    assert result == 0.0
+    assert isinstance(result, float)
+
+def test_calculate_single_purchase_customer_rate_empty_dataframe():
+
+    df = pd.DataFrame(
+        columns=["Customer ID", "Invoice"]
+    )
+
+    result = calculate_single_purchase_customer_rate(df)
+
+    assert result == 0.0
+    assert isinstance(result, float)
+
+@pytest.mark.parametrize(
+    "missing_column",
+    ["Customer ID", "Invoice"]
+)
+def test_calculate_single_purchase_customer_rate_missing_columns(
+    missing_column
+):
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 102],
+        "Invoice": ["INV001", "INV002", "INV003"]
+    })
+
+    df = df.drop(columns=[missing_column])
+
+    with pytest.raises(ValueError, match=missing_column):
+        calculate_single_purchase_customer_rate(df)
+
+def test_calculate_single_purchase_customer_rate_does_not_modify_original():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, None, 102],
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004"
+        ]
+    })
+
+    original_df = df.copy(deep=True)
+
+    calculate_single_purchase_customer_rate(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+def test_generate_sales_summary_single_purchase_customer_rate_value():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001", "INV001", "INV002",
+            "INV003", "INV004", "INV005"
+        ],
+        "Customer ID": [101, 101, 101, 102, 103, None],
+        "StockCode": [
+            "P001", "P002", "P003",
+            "P004", "P005", "P006"
+        ],
+        "Description": [
+            "Kalem", "Defter", "Silgi",
+            "Cetvel", "Kitap", "Dosya"
+        ],
+        "Quantity": [5, 3, 2, 4, 6, 1],
+        "Price": [10.0, 20.0, 5.0, 15.0, 30.0, 8.0]
+    })
+
+    summary = generate_sales_summary(df)
+
+    assert summary["single_purchase_customer_rate"] == 66.67
+
+def test_customer_metrics_consistency():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 102, 103, None],
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004",
+            "INV005"
+        ]
+    })
+
+    total_customers = calculate_total_customers(df)
+
+    repeat_customers = calculate_repeat_customers(df)
+
+    single_purchase_customers = (
+        calculate_single_purchase_customers(df)
+    )
+
+    repeat_rate = calculate_repeat_customer_rate(df)
+
+    single_purchase_rate = (
+        calculate_single_purchase_customer_rate(df)
+    )
+
+    assert (
+        repeat_customers + single_purchase_customers
+        == total_customers
+    )
+
+    assert (
+        repeat_rate + single_purchase_rate
+        == pytest.approx(100.0)
+    )
+
+def test_customer_metrics_consistency_empty_dataframe():
+
+    df = pd.DataFrame(
+        columns=["Customer ID", "Invoice"]
+    )
+
+    total_customers = calculate_total_customers(df)
+
+    repeat_customers = calculate_repeat_customers(df)
+
+    single_purchase_customers = (
+        calculate_single_purchase_customers(df)
+    )
+
+    repeat_rate = calculate_repeat_customer_rate(df)
+
+    single_purchase_rate = (
+        calculate_single_purchase_customer_rate(df)
+    )
+
+    assert total_customers == 0
+    assert repeat_customers == 0
+    assert single_purchase_customers == 0
+
+    assert repeat_rate == 0.0
+    assert single_purchase_rate == 0.0
+
+def test_generate_sales_summary_customer_metrics_consistency():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001", "INV001", "INV002",
+            "INV003", "INV004", "INV005"
+        ],
+        "Customer ID": [101, 101, 101, 102, 103, None],
+        "StockCode": [
+            "P001", "P002", "P003",
+            "P004", "P005", "P006"
+        ],
+        "Description": [
+            "Kalem", "Defter", "Silgi",
+            "Cetvel", "Kitap", "Dosya"
+        ],
+        "Quantity": [5, 3, 2, 4, 6, 1],
+        "Price": [10.0, 20.0, 5.0, 15.0, 30.0, 8.0]
+    })
+
+    summary = generate_sales_summary(df)
+
+    assert (
+        summary["repeat_customers"]
+        + summary["single_purchase_customers"]
+        == summary["total_customers"]
+    )
+
+    assert (
+        summary["repeat_customer_rate"]
+        + summary["single_purchase_customer_rate"]
+        == pytest.approx(100.0, abs=0.01)
+    )
+
+def test_generate_sales_summary_empty_customer_metrics():
+
+    df = pd.DataFrame(
+        columns=[
+            "Invoice",
+            "Customer ID",
+            "StockCode",
+            "Description",
+            "Quantity",
+            "Price"
+        ]
+    )
+
+    summary = generate_sales_summary(df)
+
+    assert summary["total_customers"] == 0
+    assert summary["repeat_customers"] == 0
+    assert summary["single_purchase_customers"] == 0
+
+    assert summary["repeat_customer_rate"] == 0.0
+    assert summary["single_purchase_customer_rate"] == 0.0
+
+def test_calculate_daily_revenue():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01 09:30:00",
+            "2009-12-01 14:45:00",
+            "2009-12-02 11:20:00",
+            "2009-12-03 10:15:00",
+            "2009-12-03 15:30:00"
+        ]),
+        "Quantity": [5, 3, 4, 6, 4],
+        "Price": [20.0, 50.0, 100.0, 50.0, 100.0]
+    })
+
+    result = calculate_daily_revenue(df)
+
+    expected = pd.DataFrame({
+        "Date": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-02",
+            "2009-12-03"
+        ]),
+        "Revenue": [250.0, 400.0, 700.0]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_daily_revenue_sorted_dates():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-03 10:00:00",
+            "2009-12-01 09:30:00",
+            "2009-12-02 14:00:00",
+            "2009-12-01 16:30:00"
+        ]),
+        "Quantity": [4, 2, 3, 5],
+        "Price": [100.0, 50.0, 100.0, 20.0]
+    })
+
+    result = calculate_daily_revenue(df)
+
+    expected = pd.DataFrame({
+        "Date": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-02",
+            "2009-12-03"
+        ]),
+        "Revenue": [200.0, 300.0, 400.0]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+    assert result["Date"].is_monotonic_increasing
+
+def test_calculate_daily_revenue_rounding():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01 09:30:00",
+            "2009-12-01 14:45:00",
+            "2009-12-02 11:20:00"
+        ]),
+        "Quantity": [3, 2, 3],
+        "Price": [10.333, 5.678, 7.777]
+    })
+
+    result = calculate_daily_revenue(df)
+
+    expected = pd.DataFrame({
+        "Date": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-02"
+        ]),
+        "Revenue": [42.36, 23.33]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_daily_revenue_missing_dates():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01 09:30:00",
+            None,
+            "2009-12-01 14:45:00",
+            "2009-12-02 11:20:00",
+            None
+        ]),
+        "Quantity": [2, 5, 3, 4, 6],
+        "Price": [100.0, 50.0, 50.0, 100.0, 20.0]
+    })
+
+    result = calculate_daily_revenue(df)
+
+    expected = pd.DataFrame({
+        "Date": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-02"
+        ]),
+        "Revenue": [350.0, 400.0]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+    assert result["Date"].isna().sum() == 0
+
+def test_calculate_daily_revenue_invalid_dates():
+
+    df = pd.DataFrame({
+        "InvoiceDate": [
+            "2009-12-01 09:30:00",
+            "invalid_date",
+            "2009-12-02 11:20:00"
+        ],
+        "Quantity": [2, 3, 4],
+        "Price": [100.0, 50.0, 100.0]
+    })
+
+    with pytest.raises(ValueError):
+        calculate_daily_revenue(df)
+
+def test_calculate_daily_revenue_empty_dataframe():
+
+    df = pd.DataFrame(
+        columns=[
+            "InvoiceDate",
+            "Quantity",
+            "Price"
+        ]
+    )
+
+    result = calculate_daily_revenue(df)
+
+    assert result.empty
+
+    assert list(result.columns) == [
+        "Date",
+        "Revenue"
+    ]
+
+    assert isinstance(result, pd.DataFrame)
+
+@pytest.mark.parametrize(
+    "missing_column",
+    ["InvoiceDate", "Quantity", "Price"]
+)
+def test_calculate_daily_revenue_missing_required_columns(
+    missing_column
+):
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01 09:30:00",
+            "2009-12-02 11:20:00"
+        ]),
+        "Quantity": [2, 4],
+        "Price": [100.0, 50.0]
+    })
+
+    df = df.drop(columns=[missing_column])
+
+    with pytest.raises(
+        ValueError,
+        match=f"Missing required column: {missing_column}"
+    ):
+        calculate_daily_revenue(df)
+
+def test_calculate_daily_revenue_does_not_modify_original():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-02 09:30:00",
+            "2009-12-01 14:45:00",
+            "2009-12-01 11:20:00"
+        ]),
+        "Quantity": [2, 3, 4],
+        "Price": [100.0, 50.0, 100.0]
+    })
+
+    original_df = df.copy(deep=True)
+
+    calculate_daily_revenue(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+def test_calculate_daily_revenue_total_consistency():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01 09:30:00",
+            "2009-12-01 14:45:00",
+            "2009-12-02 11:20:00",
+            "2009-12-03 10:15:00"
+        ]),
+        "Quantity": [2, 3, 4, 5],
+        "Price": [100.0, 50.0, 100.0, 60.0]
+    })
+
+    daily_revenue = calculate_daily_revenue(df)
+
+    total_revenue = calculate_total_revenue(df)
+
+    assert daily_revenue["Revenue"].sum() == pytest.approx(
+        total_revenue
+    )

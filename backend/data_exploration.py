@@ -241,6 +241,43 @@ def main():
         f"Tekrar alisveris yapan musteri orani: "
         f"{sales_summary['repeat_customer_rate']:,.2f}%"
     )
+    
+    print(
+        f"Musteri basina ortalama gelir: "
+        f"{sales_summary['average_revenue_per_customer']:,.2f}"
+    )
+    
+    print("\nEn cok gelir getiren 10 musteri:")
+
+    for rank, customer in enumerate(
+        sales_summary["top_revenue_customers"],
+        start=1
+    ):
+        print(
+            f"{rank}. "
+            f"Musteri ID: {customer['Customer ID']} | "
+            f"Gelir: {customer['Revenue']:,.2f}"
+        )
+    
+    print(
+        f"En cok gelir getiren 10 musterinin gelir payi: "
+        f"{sales_summary['top_customer_revenue_share']:,.2f}%"
+    )
+    
+    print(
+        f"Musteri basina ortalama urun adedi: "
+        f"{sales_summary['average_units_per_customer']:,.2f}"
+    )
+
+    print(
+        f"Tek sefer alisveris yapan musteri sayisi: "
+        f"{sales_summary['single_purchase_customers']:,}"
+    )
+
+    print(
+        f"Tek sefer alisveris yapan musteri orani: "
+        f"{sales_summary['single_purchase_customer_rate']:,.2f}%"
+    )
 
     print("\n--- EN COK SATILAN 10 URUN ---")
     top_products = get_top_selling_products(

@@ -148,37 +148,46 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
     Temizlenmis satis verilerinden
     ozet satis metriklerini olusturur.
     """
-
     total_revenue = calculate_total_revenue(df)
-
     average_order_value = calculate_average_order_value(df)
-
     total_orders = calculate_total_orders(df)
-
-    top_revenue_products = get_top_revenue_products(
-        df,
-        top_n=10
-    )
+    top_revenue_products = get_top_revenue_products(df, top_n=10)
     total_units_sold = calculate_total_units_sold(df)
     average_items_per_order = calculate_average_items_per_order(df)
     total_customers = calculate_total_customers(df)
     average_orders_per_customer = calculate_average_orders_per_customer(df)
     repeat_customers = calculate_repeat_customers(df)
     repeat_customer_rate = calculate_repeat_customer_rate(df)
+    average_revenue_per_customer = calculate_average_revenue_per_customer(df)
+    top_revenue_customers = get_top_revenue_customers(df, top_n=10)
+    top_customer_revenue_share = calculate_top_customer_revenue_share(df, top_n=10)
+    average_units_per_customer = calculate_average_units_per_customer(df)
+    single_purchase_customers = calculate_single_purchase_customers(df)
+    single_purchase_customer_rate = (calculate_single_purchase_customer_rate(df))
+    daily_revenue = calculate_daily_revenue(df)
+    daily_revenue["Date"] = (
+        daily_revenue["Date"].dt.strftime("%Y-%m-%d")
+    )
+
 
     summary = {
         "total_revenue": round(float(total_revenue), 2),
         "average_order_value": round(float(average_order_value), 2),
         "total_orders": int(total_orders),
-        "top_revenue_products": top_revenue_products.to_dict(
-            orient="records"
-        ),
+        "top_revenue_products": top_revenue_products.to_dict(orient="records"),
         "total_units_sold": total_units_sold,
         "average_items_per_order": average_items_per_order,
         "total_customers": total_customers,
         "average_orders_per_customer": average_orders_per_customer,
         "repeat_customers": repeat_customers,
-        "repeat_customer_rate": repeat_customer_rate
+        "repeat_customer_rate": repeat_customer_rate,
+        "average_revenue_per_customer": average_revenue_per_customer,
+        "top_revenue_customers": top_revenue_customers.to_dict(orient="records"),
+        "top_customer_revenue_share": top_customer_revenue_share,
+        "average_units_per_customer": average_units_per_customer,
+        "single_purchase_customers": single_purchase_customers,
+        "single_purchase_customer_rate": single_purchase_customer_rate,
+        "daily_revenue": daily_revenue.to_dict(orient="records"),
     }
 
     return summary
@@ -301,3 +310,179 @@ def calculate_average_revenue_per_customer(
     average_revenue = total_revenue / total_customers
 
     return round(float(average_revenue), 2)
+
+def get_top_revenue_customers(
+    df: pd.DataFrame,
+    top_n: int = 10
+) -> pd.DataFrame:
+    """
+    En yuksek satis geliri saglayan
+    musterileri siralar.
+    """
+    required_columns = ["Customer ID", "Quantity", "Price"]
+
+    for column in required_columns:
+        if column not in df.columns:
+            raise ValueError(f"Missing required column: {column}")
+
+    if top_n <= 0:
+        raise ValueError("top_n must be greater than 0")
+
+    known_customers_df = df.dropna(
+        subset=["Customer ID"]
+    ).copy()
+
+    known_customers_df["Revenue"] = (
+        known_customers_df["Quantity"] *
+        known_customers_df["Price"]
+    )
+
+    customer_revenue = (
+        known_customers_df
+        .groupby("Customer ID", as_index=False)["Revenue"]
+        .sum()
+        .sort_values("Revenue", ascending=False)
+        .head(top_n)
+        .reset_index(drop=True)
+    )
+
+    customer_revenue["Revenue"] = (
+        customer_revenue["Revenue"].round(2)
+    )
+
+    return customer_revenue
+
+def calculate_top_customer_revenue_share(
+    df: pd.DataFrame,
+    top_n: int = 10
+) -> float:
+    """
+    En yuksek gelir getiren N musterinin
+    toplam satis geliri icindeki yuzdesel
+    payini hesaplar.
+    """
+    top_customers = get_top_revenue_customers(
+        df,
+        top_n=top_n
+    )
+
+    total_revenue = calculate_total_revenue(df)
+
+    if total_revenue == 0:
+        return 0.0
+
+    top_customer_revenue = top_customers["Revenue"].sum()
+
+    revenue_share = (
+        top_customer_revenue / total_revenue
+    ) * 100
+
+    return round(float(revenue_share), 2)
+
+def calculate_average_units_per_customer(
+    df: pd.DataFrame
+) -> float:
+    """
+    Kimligi bilinen musterilerin
+    musteri basina ortalama satin aldigi
+    urun adedini hesaplar.
+    """
+
+    total_customers = calculate_total_customers(df)
+
+    known_customers_df = df.dropna(
+        subset=["Customer ID"]
+    )
+
+    total_units = calculate_total_units_sold(
+        known_customers_df
+    )
+
+    if total_customers == 0:
+        return 0.0
+
+    average_units = total_units / total_customers
+
+    return round(float(average_units), 2)
+
+def calculate_single_purchase_customers(
+    df: pd.DataFrame
+) -> int:
+    """
+    Yalnizca bir benzersiz siparis veren
+    musterilerin sayisini hesaplar.
+    """
+
+    total_customers = calculate_total_customers(df)
+
+    repeat_customers = calculate_repeat_customers(df)
+
+    single_purchase_customers = (
+        total_customers - repeat_customers
+    )
+
+    return int(single_purchase_customers)
+
+def calculate_single_purchase_customer_rate(
+    df: pd.DataFrame
+) -> float:
+    """
+    Tek sefer alisveris yapan musterilerin
+    toplam musteriler icindeki oranini hesaplar.
+    """
+
+    total_customers = calculate_total_customers(df)
+
+    single_purchase_customers = (
+        calculate_single_purchase_customers(df)
+    )
+
+    if total_customers == 0:
+        return 0.0
+
+    single_purchase_customer_rate = (
+        single_purchase_customers / total_customers
+    ) * 100
+
+    return round(float(single_purchase_customer_rate), 2)
+
+def calculate_daily_revenue(
+    df: pd.DataFrame
+) -> pd.DataFrame:
+    """
+    Gunluk toplam satis gelirlerini hesaplar.
+    """
+    required_columns = [
+        "InvoiceDate",
+        "Quantity",
+        "Price"
+    ]
+
+    for column in required_columns:
+        if column not in df.columns:
+            raise ValueError(
+                f"Missing required column: {column}"
+            )
+
+    daily_df = df.copy()
+
+    daily_df["Date"] = pd.to_datetime(
+        daily_df["InvoiceDate"]
+    ).dt.normalize()
+
+    daily_df["Revenue"] = (
+        daily_df["Quantity"] * daily_df["Price"]
+    )
+
+    daily_revenue = (
+        daily_df.groupby("Date", as_index=False)["Revenue"]
+        .sum()
+        .sort_values("Date")
+        .reset_index(drop=True)
+    )
+
+    daily_revenue["Revenue"] = (
+        daily_revenue["Revenue"].round(2)
+    )
+
+    return daily_revenue
