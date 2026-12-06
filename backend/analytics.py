@@ -168,8 +168,16 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
     daily_revenue["Date"] = (
         daily_revenue["Date"].dt.strftime("%Y-%m-%d")
     )
+    monthly_revenue = calculate_monthly_revenue(df)
+    monthly_revenue["Month"] = (
+        monthly_revenue["Month"].astype(str)
+    )
+    monthly_orders = calculate_monthly_orders(df)
 
-
+    monthly_orders["Month"] = (
+        monthly_orders["Month"].astype(str)
+    )
+    
     summary = {
         "total_revenue": round(float(total_revenue), 2),
         "average_order_value": round(float(average_order_value), 2),
@@ -187,7 +195,9 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
         "average_units_per_customer": average_units_per_customer,
         "single_purchase_customers": single_purchase_customers,
         "single_purchase_customer_rate": single_purchase_customer_rate,
-        "daily_revenue": daily_revenue.to_dict(orient="records"),
+        "daily_revenue": daily_revenue.to_dict(orient="records"), 
+        "monthly_revenue": monthly_revenue.to_dict(orient="records"),
+        "monthly_orders": monthly_orders.to_dict(orient="records"),
     }
 
     return summary
@@ -486,3 +496,78 @@ def calculate_daily_revenue(
     )
 
     return daily_revenue
+
+def calculate_monthly_revenue(
+    df: pd.DataFrame
+) -> pd.DataFrame:
+    """
+    Aylik toplam satis gelirlerini hesaplar.
+    """
+    required_columns = [
+        "InvoiceDate",
+        "Quantity",
+        "Price"
+    ]
+
+    for column in required_columns:
+        if column not in df.columns:
+            raise ValueError(
+                f"Missing required column: {column}"
+            )
+
+    monthly_df = df.copy()
+
+    monthly_df["Month"] = pd.to_datetime(
+        monthly_df["InvoiceDate"]
+    ).dt.to_period("M")
+
+    monthly_df["Revenue"] = (
+        monthly_df["Quantity"] * monthly_df["Price"]
+    )
+
+    monthly_revenue = (
+        monthly_df.groupby("Month", as_index=False)["Revenue"]
+        .sum()
+        .sort_values("Month")
+        .reset_index(drop=True)
+    )
+
+    monthly_revenue["Revenue"] = (
+        monthly_revenue["Revenue"].round(2)
+    )
+
+    return monthly_revenue
+
+def calculate_monthly_orders(
+    df: pd.DataFrame
+) -> pd.DataFrame:
+    """
+    Aylik benzersiz siparis sayilarini hesaplar.
+    """
+
+    required_columns = [
+        "InvoiceDate",
+        "Invoice"
+    ]
+
+    for column in required_columns:
+        if column not in df.columns:
+            raise ValueError(
+                f"Missing required column: {column}"
+            )
+
+    monthly_df = df.copy()
+
+    monthly_df["Month"] = pd.to_datetime(
+        monthly_df["InvoiceDate"]
+    ).dt.to_period("M")
+
+    monthly_orders = (
+        monthly_df.groupby("Month", as_index=False)["Invoice"]
+        .nunique()
+        .rename(columns={"Invoice": "Orders"})
+        .sort_values("Month")
+        .reset_index(drop=True)
+    )
+
+    return monthly_orders

@@ -279,6 +279,30 @@ def main():
         f"{sales_summary['single_purchase_customer_rate']:,.2f}%"
     )
 
+    print("\n--- DAILY REVENUE ---")
+
+    for daily_record in sales_summary["daily_revenue"]:
+        print(
+            f"{daily_record['Date']}: "
+            f"{daily_record['Revenue']:,.2f}"
+        )
+
+    print("\n--- MONTHLY REVENUE ---")
+
+    for monthly_record in sales_summary["monthly_revenue"]:
+        print(
+            f"{monthly_record['Month']}: "
+            f"{monthly_record['Revenue']:,.2f}"
+        )
+
+    print("\n--- MONTHLY ORDERS ---")
+
+    for monthly_record in sales_summary["monthly_orders"]:
+        print(
+            f"{monthly_record['Month']}: "
+            f"{monthly_record['Orders']:,}"
+        )
+
     print("\n--- EN COK SATILAN 10 URUN ---")
     top_products = get_top_selling_products(
         cleaned_df,
