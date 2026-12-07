@@ -23,7 +23,9 @@ from backend.analytics import (
     calculate_single_purchase_customer_rate,
     calculate_daily_revenue,
     calculate_monthly_revenue,
-    calculate_monthly_orders
+    calculate_monthly_orders,
+    calculate_daily_orders,
+    calculate_monthly_average_order_value
 )
 
 
@@ -413,7 +415,8 @@ def test_generate_sales_summary_schema():
         "single_purchase_customer_rate",
         "daily_revenue",
         "monthly_revenue",
-        "monthly_orders"
+        "monthly_orders",
+        "daily_orders"
     }
 
     assert set(summary.keys()) == expected_keys
@@ -440,6 +443,7 @@ def test_generate_sales_summary_schema():
     assert isinstance(summary["daily_revenue"], list)
     assert isinstance(summary["monthly_revenue"], list)
     assert isinstance(summary["monthly_orders"], list)
+    assert isinstance(summary["daily_orders"], list)
 
 def test_generate_sales_summary_missing_price_column():
 
@@ -3049,3 +3053,798 @@ def test_generate_sales_summary_monthly_orders_json_serializable():
     ]
 
     assert restored_summary["monthly_orders"] == expected
+
+def test_calculate_daily_orders():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004",
+            "INV005",
+            "INV006"
+        ],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01 09:30:00",
+            "2009-12-01 09:30:00",
+            "2009-12-01 14:45:00",
+            "2009-12-02 11:20:00",
+            "2009-12-03 10:15:00",
+            "2009-12-03 16:30:00",
+            "2009-12-03 17:45:00"
+        ])
+    })
+
+    result = calculate_daily_orders(df)
+
+    expected = pd.DataFrame({
+        "Date": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-02",
+            "2009-12-03"
+        ]),
+        "Orders": [2, 1, 3]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_daily_orders_sorted_dates():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV004",
+            "INV001",
+            "INV003",
+            "INV002"
+        ],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-03 15:30:00",
+            "2009-12-01 09:30:00",
+            "2009-12-02 11:20:00",
+            "2009-12-01 14:45:00"
+        ])
+    })
+
+    result = calculate_daily_orders(df)
+
+    expected = pd.DataFrame({
+        "Date": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-02",
+            "2009-12-03"
+        ]),
+        "Orders": [2, 1, 1]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+    assert result["Date"].is_monotonic_increasing
+
+def test_calculate_daily_orders_duplicate_invoices():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV001",
+            "INV001",
+            "INV002",
+            "INV002",
+            "INV002"
+        ],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01 09:30:00",
+            "2009-12-01 09:30:00",
+            "2009-12-01 09:30:00",
+            "2009-12-02 11:20:00",
+            "2009-12-02 11:20:00",
+            "2009-12-02 11:20:00"
+        ])
+    })
+
+    result = calculate_daily_orders(df)
+
+    expected = pd.DataFrame({
+        "Date": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-02"
+        ]),
+        "Orders": [1, 1]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_daily_orders_different_dates():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004",
+            "INV005",
+            "INV006"
+        ],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01 09:30:00",
+            "2009-12-01 14:45:00",
+            "2010-01-01 11:20:00",
+            "2010-12-01 10:15:00",
+            "2010-12-01 13:30:00",
+            "2010-12-01 16:45:00"
+        ])
+    })
+
+    result = calculate_daily_orders(df)
+
+    expected = pd.DataFrame({
+        "Date": pd.to_datetime([
+            "2009-12-01",
+            "2010-01-01",
+            "2010-12-01"
+        ]),
+        "Orders": [2, 1, 3]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_daily_orders_missing_invoices():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            None,
+            "INV002",
+            "INV003",
+            None,
+            "INV003"
+        ],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01 09:30:00",
+            "2009-12-01 10:15:00",
+            "2009-12-01 14:45:00",
+            "2009-12-02 11:20:00",
+            "2009-12-02 13:30:00",
+            "2009-12-02 11:20:00"
+        ])
+    })
+
+    result = calculate_daily_orders(df)
+
+    expected = pd.DataFrame({
+        "Date": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-02"
+        ]),
+        "Orders": [2, 1]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_daily_orders_missing_dates():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004",
+            "INV005"
+        ],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01 09:30:00",
+            None,
+            "2009-12-01 14:45:00",
+            "2009-12-02 11:20:00",
+            None
+        ])
+    })
+
+    result = calculate_daily_orders(df)
+
+    expected = pd.DataFrame({
+        "Date": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-02"
+        ]),
+        "Orders": [2, 1]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_daily_orders_invalid_dates():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003"
+        ],
+        "InvoiceDate": [
+            "2009-12-01 09:30:00",
+            "invalid_date",
+            "2009-12-02 11:20:00"
+        ]
+    })
+
+    with pytest.raises(ValueError):
+        calculate_daily_orders(df)
+
+def test_calculate_daily_orders_empty_dataframe():
+
+    df = pd.DataFrame(
+        columns=["Invoice", "InvoiceDate"]
+    )
+
+    result = calculate_daily_orders(df)
+
+    assert isinstance(result, pd.DataFrame)
+
+    assert result.empty
+
+    assert list(result.columns) == [
+        "Date",
+        "Orders"
+    ]
+
+@pytest.mark.parametrize(
+    "missing_column",
+    ["InvoiceDate", "Invoice"]
+)
+def test_calculate_daily_orders_missing_columns(
+    missing_column
+):
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003"
+        ],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01 09:30:00",
+            "2009-12-01 14:45:00",
+            "2009-12-02 11:20:00"
+        ])
+    })
+
+    df = df.drop(columns=[missing_column])
+
+    with pytest.raises(
+        ValueError,
+        match=f"Missing required column: {missing_column}"
+    ):
+        calculate_daily_orders(df)
+
+def test_calculate_daily_orders_does_not_modify_original():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV001",
+            "INV002",
+            "INV003"
+        ],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01 09:30:00",
+            "2009-12-01 09:30:00",
+            "2009-12-01 14:45:00",
+            "2009-12-02 11:20:00"
+        ])
+    })
+
+    original_df = df.copy(deep=True)
+
+    calculate_daily_orders(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+def test_calculate_daily_orders_total_consistency():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004",
+            "INV005"
+        ],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01 09:30:00",
+            "2009-12-01 09:30:00",
+            "2009-12-01 14:45:00",
+            "2009-12-02 11:20:00",
+            "2009-12-03 10:15:00",
+            "2009-12-03 16:30:00"
+        ])
+    })
+
+    daily_orders = calculate_daily_orders(df)
+
+    total_daily_orders = daily_orders["Orders"].sum()
+
+    total_orders = calculate_total_orders(df)
+
+    assert total_daily_orders == total_orders
+
+def test_generate_sales_summary_daily_orders_value():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004"
+        ],
+        "Customer ID": [101, 101, 102, 103, 104],
+        "StockCode": [
+            "P001", "P002", "P003", "P004", "P005"
+        ],
+        "Description": [
+            "Kalem", "Defter", "Silgi", "Cetvel", "Kitap"
+        ],
+        "Quantity": [5, 3, 2, 4, 6],
+        "Price": [10.0, 20.0, 5.0, 15.0, 30.0],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01 09:30:00",
+            "2009-12-01 09:30:00",
+            "2009-12-01 14:45:00",
+            "2009-12-02 11:20:00",
+            "2009-12-03 10:15:00"
+        ])
+    })
+
+    summary = generate_sales_summary(df)
+
+    expected = [
+        {"Date": "2009-12-01", "Orders": 2},
+        {"Date": "2009-12-02", "Orders": 1},
+        {"Date": "2009-12-03", "Orders": 1}
+    ]
+
+    assert summary["daily_orders"] == expected
+
+def test_generate_sales_summary_daily_orders_json_serializable():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV001",
+            "INV002",
+            "INV003"
+        ],
+        "Customer ID": [101, 101, 102, 103],
+        "StockCode": [
+            "P001", "P002", "P003", "P004"
+        ],
+        "Description": [
+            "Kalem", "Defter", "Silgi", "Cetvel"
+        ],
+        "Quantity": [5, 3, 2, 4],
+        "Price": [10.0, 20.0, 5.0, 15.0],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01 09:30:00",
+            "2009-12-01 09:30:00",
+            "2009-12-01 14:45:00",
+            "2009-12-02 11:20:00"
+        ])
+    })
+
+    summary = generate_sales_summary(df)
+
+    json_data = json.dumps(summary)
+
+    loaded_summary = json.loads(json_data)
+
+    expected = [
+        {"Date": "2009-12-01", "Orders": 2},
+        {"Date": "2009-12-02", "Orders": 1}
+    ]
+
+    assert loaded_summary["daily_orders"] == expected
+
+def test_calculate_monthly_average_order_value():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004"
+        ],
+        "Quantity": [2, 3, 5, 4, 6],
+        "Price": [100.0, 100.0, 100.0, 100.0, 100.0],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-01",
+            "2009-12-15",
+            "2010-01-05",
+            "2010-01-20"
+        ])
+    })
+
+    result = calculate_monthly_average_order_value(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex(
+            ["2009-12", "2010-01"],
+            freq="M"
+        ),
+        "AOV": [500.0, 500.0]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_monthly_average_order_value_sorted_months():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004"
+        ],
+        "Quantity": [3, 2, 4, 6],
+        "Price": [100.0, 100.0, 100.0, 100.0],
+        "InvoiceDate": pd.to_datetime([
+            "2010-02-10",
+            "2009-12-01",
+            "2010-01-15",
+            "2009-12-20"
+        ])
+    })
+
+    result = calculate_monthly_average_order_value(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex(
+            ["2009-12", "2010-01", "2010-02"],
+            freq="M"
+        ),
+        "AOV": [400.0, 400.0, 300.0]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+    assert result["Month"].is_monotonic_increasing
+
+def test_calculate_monthly_average_order_value_different_months():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004",
+            "INV005",
+            "INV006"
+        ],
+        "Quantity": [2, 4, 6, 8, 10, 12],
+        "Price": [100.0] * 6,
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-15",
+            "2010-01-05",
+            "2010-01-20",
+            "2010-02-10",
+            "2010-02-25"
+        ])
+    })
+
+    result = calculate_monthly_average_order_value(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex(
+            ["2009-12", "2010-01", "2010-02"],
+            freq="M"
+        ),
+        "AOV": [300.0, 700.0, 1100.0]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_monthly_average_order_value_rounding():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004",
+            "INV005",
+            "INV006"
+        ],
+        "Quantity": [1, 1, 1, 1, 1, 1],
+        "Price": [
+            100.0, 100.0, 100.0,
+            100.0, 100.0, 102.0
+        ],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-10",
+            "2009-12-20",
+            "2010-01-05",
+            "2010-01-15",
+            "2010-01-25"
+        ])
+    })
+
+    df.loc[2, "Price"] = 101.0
+
+    result = calculate_monthly_average_order_value(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex(
+            ["2009-12", "2010-01"],
+            freq="M"
+        ),
+        "AOV": [100.33, 100.67]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_monthly_average_order_value_duplicate_invoices():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV001",
+            "INV001",
+            "INV002",
+            "INV002",
+            "INV002"
+        ],
+        "Quantity": [2, 3, 4, 1, 2, 3],
+        "Price": [100.0] * 6,
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-01",
+            "2009-12-01",
+            "2010-01-05",
+            "2010-01-05",
+            "2010-01-05"
+        ])
+    })
+
+    result = calculate_monthly_average_order_value(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex(
+            ["2009-12", "2010-01"],
+            freq="M"
+        ),
+        "AOV": [900.0, 600.0]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_monthly_average_order_value_missing_invoices():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            None,
+            "INV002",
+            "INV003",
+            None
+        ],
+        "Quantity": [2, 3, 5, 4, 2],
+        "Price": [100.0] * 5,
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-10",
+            "2009-12-20",
+            "2010-01-05",
+            "2010-01-15"
+        ])
+    })
+
+    result = calculate_monthly_average_order_value(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex(
+            ["2009-12", "2010-01"],
+            freq="M"
+        ),
+        "AOV": [500.0, 600.0]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_monthly_average_order_value_zero_orders():
+
+    df = pd.DataFrame({
+        "Invoice": [None, None, "INV001", "INV002"],
+        "Quantity": [2, 3, 4, 6],
+        "Price": [100.0] * 4,
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-15",
+            "2010-01-05",
+            "2010-01-20"
+        ])
+    })
+
+    result = calculate_monthly_average_order_value(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex(
+            ["2009-12", "2010-01"],
+            freq="M"
+        ),
+        "AOV": [0.0, 500.0]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_monthly_average_order_value_missing_dates():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004",
+            "INV005"
+        ],
+        "Quantity": [2, 10, 4, 6, 20],
+        "Price": [100.0] * 5,
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            None,
+            "2009-12-15",
+            "2010-01-05",
+            None
+        ])
+    })
+
+    result = calculate_monthly_average_order_value(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex(
+            ["2009-12", "2010-01"],
+            freq="M"
+        ),
+        "AOV": [300.0, 600.0]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_monthly_average_order_value_invalid_dates():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV002",
+            "INV003"
+        ],
+        "Quantity": [2, 4, 6],
+        "Price": [100.0] * 3,
+        "InvoiceDate": [
+            "2009-12-01",
+            "invalid_date",
+            "2010-01-05"
+        ]
+    })
+
+    with pytest.raises(ValueError):
+        calculate_monthly_average_order_value(df)
+
+def test_calculate_monthly_average_order_value_empty_dataframe():
+
+    df = pd.DataFrame(columns=[
+        "Invoice",
+        "Quantity",
+        "Price",
+        "InvoiceDate"
+    ])
+
+    result = calculate_monthly_average_order_value(df)
+
+    assert isinstance(result, pd.DataFrame)
+
+    assert result.empty
+
+    assert list(result.columns) == ["Month", "AOV"]
+
+@pytest.mark.parametrize("missing_column", [
+    "Invoice",
+    "Quantity",
+    "Price",
+    "InvoiceDate"
+])
+def test_calculate_monthly_average_order_value_missing_columns(
+    missing_column
+):
+
+    df = pd.DataFrame({
+        "Invoice": ["INV001", "INV002"],
+        "Quantity": [2, 4],
+        "Price": [100.0, 200.0],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2010-01-05"
+        ])
+    })
+
+    df = df.drop(columns=[missing_column])
+
+    with pytest.raises(
+        ValueError,
+        match=f"Missing required column: {missing_column}"
+    ):
+        calculate_monthly_average_order_value(df)
+
+def test_calculate_monthly_average_order_value_does_not_modify_original():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV001",
+            "INV002",
+            "INV003"
+        ],
+        "Quantity": [2, 3, 4, 6],
+        "Price": [100.0] * 4,
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-01",
+            "2009-12-15",
+            "2010-01-05"
+        ])
+    })
+
+    original_df = df.copy(deep=True)
+
+    calculate_monthly_average_order_value(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+def test_calculate_monthly_average_order_value_consistency():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004",
+            "INV005"
+        ],
+        "Quantity": [2, 3, 5, 6, 8, 10],
+        "Price": [100.0] * 6,
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-01",
+            "2009-12-15",
+            "2010-01-05",
+            "2010-01-15",
+            "2010-01-25"
+        ])
+    })
+
+    monthly_aov = calculate_monthly_average_order_value(df)
+
+    monthly_orders = calculate_monthly_orders(df)
+
+    combined = pd.merge(
+        monthly_aov,
+        monthly_orders,
+        on="Month"
+    )
+
+    weighted_aov = (
+        (combined["AOV"] * combined["Orders"]).sum()
+        / combined["Orders"].sum()
+    )
+
+    overall_aov = calculate_average_order_value(df)
+
+    assert weighted_aov == pytest.approx(
+        overall_aov,
+        abs=0.01
+    )

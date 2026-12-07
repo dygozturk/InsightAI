@@ -303,6 +303,14 @@ def main():
             f"{monthly_record['Orders']:,}"
         )
 
+    print("\n--- DAILY ORDERS ---")
+
+    for record in sales_summary["daily_orders"]:
+        print(
+            f"{record['Date']}: "
+            f"{record['Orders']:,}"
+        )
+
     print("\n--- EN COK SATILAN 10 URUN ---")
     top_products = get_top_selling_products(
         cleaned_df,

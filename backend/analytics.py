@@ -164,19 +164,29 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
     average_units_per_customer = calculate_average_units_per_customer(df)
     single_purchase_customers = calculate_single_purchase_customers(df)
     single_purchase_customer_rate = (calculate_single_purchase_customer_rate(df))
+    
     daily_revenue = calculate_daily_revenue(df)
     daily_revenue["Date"] = (
         daily_revenue["Date"].dt.strftime("%Y-%m-%d")
     )
+    
     monthly_revenue = calculate_monthly_revenue(df)
     monthly_revenue["Month"] = (
         monthly_revenue["Month"].astype(str)
     )
+    
     monthly_orders = calculate_monthly_orders(df)
-
     monthly_orders["Month"] = (
         monthly_orders["Month"].astype(str)
     )
+    
+    daily_orders = calculate_daily_orders(df)
+    daily_orders["Date"] = daily_orders["Date"].dt.strftime(
+        "%Y-%m-%d"
+    )
+    
+    monthly_aov = calculate_monthly_average_order_value(df)
+    monthly_aov["Month"] = monthly_aov["Month"].astype(str)
     
     summary = {
         "total_revenue": round(float(total_revenue), 2),
@@ -198,6 +208,8 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
         "daily_revenue": daily_revenue.to_dict(orient="records"), 
         "monthly_revenue": monthly_revenue.to_dict(orient="records"),
         "monthly_orders": monthly_orders.to_dict(orient="records"),
+        "daily_orders": daily_orders.to_dict(orient="records"),
+        "monthly_aov": monthly_aov.to_dict(orient="records"),
     }
 
     return summary
@@ -571,3 +583,60 @@ def calculate_monthly_orders(
     )
 
     return monthly_orders
+
+def calculate_daily_orders(
+    df: pd.DataFrame
+) -> pd.DataFrame:
+    """
+    Gunluk benzersiz siparis sayilarini hesaplar.
+    """
+
+    required_columns = [
+        "InvoiceDate",
+        "Invoice"
+    ]
+
+    for column in required_columns:
+        if column not in df.columns:
+            raise ValueError(
+                f"Missing required column: {column}"
+            )
+
+    daily_df = df.copy()
+
+    daily_df["Date"] = pd.to_datetime(
+        daily_df["InvoiceDate"]
+    ).dt.normalize()
+
+    daily_orders = (
+        daily_df.groupby("Date", as_index=False)["Invoice"]
+        .nunique()
+        .rename(columns={"Invoice": "Orders"})
+        .sort_values("Date")
+        .reset_index(drop=True)
+    )
+
+    return daily_orders
+
+def calculate_monthly_average_order_value(
+    df: pd.DataFrame
+) -> pd.DataFrame:
+    """Aylik ortalama siparis degerlerini hesaplar."""
+
+    monthly_revenue = calculate_monthly_revenue(df)
+
+    monthly_orders = calculate_monthly_orders(df)
+
+    monthly_aov = pd.merge(
+        monthly_revenue,
+        monthly_orders,
+        on="Month",
+        how="inner"
+    )
+
+    monthly_aov["AOV"] = (
+        monthly_aov["Revenue"]
+        / monthly_aov["Orders"].replace(0, float("nan"))
+    ).fillna(0.0).round(2)
+
+    return monthly_aov[["Month", "AOV"]]
