@@ -311,6 +311,36 @@ def main():
             f"{record['Orders']:,}"
         )
 
+    print("\n--- MONTHLY AOV ---")
+
+    for record in sales_summary["monthly_aov"]:
+        print(
+            f"{record['Month']}: "
+            f"{record['AOV']:,.2f}"
+        )
+
+    print("\n--- MONTHLY UNITS SOLD ---")
+
+    for record in sales_summary["monthly_units_sold"]:
+        print(
+            f"{record['Month']}: "
+            f"{record['Units']:,}"
+        )
+
+    print("\n--- MONTHLY REVENUE GROWTH ---")
+
+    for record in sales_summary["monthly_revenue_growth"]:
+
+        growth_rate = record["GrowthRate"]
+
+        if growth_rate is None:
+            print(f"{record['Month']}: N/A")
+        else:
+            print(
+                f"{record['Month']}: "
+                f"{growth_rate:+.2f}%"
+            )
+
     print("\n--- EN COK SATILAN 10 URUN ---")
     top_products = get_top_selling_products(
         cleaned_df,

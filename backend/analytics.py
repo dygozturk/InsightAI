@@ -188,6 +188,22 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
     monthly_aov = calculate_monthly_average_order_value(df)
     monthly_aov["Month"] = monthly_aov["Month"].astype(str)
     
+    monthly_units_sold = calculate_monthly_units_sold(df)
+    monthly_units_sold["Month"] = (monthly_units_sold["Month"].astype(str))
+
+    monthly_revenue_growth = calculate_monthly_revenue_growth(df)
+    monthly_revenue_growth["Month"] = (
+        monthly_revenue_growth["Month"].astype(str)
+    )
+    monthly_revenue_growth["GrowthRate"] = (
+        monthly_revenue_growth["GrowthRate"]
+        .astype(object)
+        .where(
+            pd.notna(monthly_revenue_growth["GrowthRate"]),
+            None
+        )
+    )
+
     summary = {
         "total_revenue": round(float(total_revenue), 2),
         "average_order_value": round(float(average_order_value), 2),
@@ -210,6 +226,9 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
         "monthly_orders": monthly_orders.to_dict(orient="records"),
         "daily_orders": daily_orders.to_dict(orient="records"),
         "monthly_aov": monthly_aov.to_dict(orient="records"),
+        "monthly_units_sold": monthly_units_sold.to_dict(orient="records"),
+        "monthly_revenue_growth": monthly_revenue_growth.to_dict(orient="records"),
+
     }
 
     return summary
@@ -640,3 +659,58 @@ def calculate_monthly_average_order_value(
     ).fillna(0.0).round(2)
 
     return monthly_aov[["Month", "AOV"]]
+
+def calculate_monthly_units_sold(
+    df: pd.DataFrame
+) -> pd.DataFrame:
+    """Aylik toplam satilan urun adetlerini hesaplar."""
+
+    required_columns = ["InvoiceDate", "Quantity"]
+
+    for column in required_columns:
+        if column not in df.columns:
+            raise ValueError(
+                f"Missing required column: {column}"
+            )
+
+    monthly_df = df.copy()
+
+    monthly_df["Month"] = (
+        pd.to_datetime(monthly_df["InvoiceDate"])
+        .dt.to_period("M")
+    )
+
+    monthly_units = (
+        monthly_df.groupby("Month", as_index=False)["Quantity"]
+        .sum()
+        .rename(columns={"Quantity": "Units"})
+        .sort_values("Month")
+        .reset_index(drop=True)
+    )
+
+    return monthly_units
+
+def calculate_monthly_revenue_growth(
+    df: pd.DataFrame
+) -> pd.DataFrame:
+    """Aydan aya gelir degisim oranini hesaplar."""
+
+    monthly_growth = calculate_monthly_revenue(df)
+
+    previous_revenue = monthly_growth["Revenue"].shift(1)
+
+    previous_month = monthly_growth["Month"].shift(1)
+
+    consecutive_month = (
+        monthly_growth["Month"] == previous_month + 1
+    )
+
+    monthly_growth["GrowthRate"] = (
+        (
+            monthly_growth["Revenue"] - previous_revenue
+        )
+        / previous_revenue.replace(0, float("nan"))
+        * 100
+    ).where(consecutive_month).round(2)
+
+    return monthly_growth[["Month", "GrowthRate"]]

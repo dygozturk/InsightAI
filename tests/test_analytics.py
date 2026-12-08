@@ -25,7 +25,9 @@ from backend.analytics import (
     calculate_monthly_revenue,
     calculate_monthly_orders,
     calculate_daily_orders,
-    calculate_monthly_average_order_value
+    calculate_monthly_average_order_value,
+    calculate_monthly_units_sold,
+    calculate_monthly_revenue_growth
 )
 
 
@@ -416,7 +418,10 @@ def test_generate_sales_summary_schema():
         "daily_revenue",
         "monthly_revenue",
         "monthly_orders",
-        "daily_orders"
+        "daily_orders",
+        "monthly_aov",
+        "monthly_units_sold",
+        "monthly_revenue_growth"
     }
 
     assert set(summary.keys()) == expected_keys
@@ -444,6 +449,9 @@ def test_generate_sales_summary_schema():
     assert isinstance(summary["monthly_revenue"], list)
     assert isinstance(summary["monthly_orders"], list)
     assert isinstance(summary["daily_orders"], list)
+    assert isinstance(summary["monthly_aov"], list)
+    assert isinstance(summary["monthly_units_sold"], list)
+    assert isinstance(summary["monthly_revenue_growth"], list)
 
 def test_generate_sales_summary_missing_price_column():
 
@@ -3848,3 +3856,743 @@ def test_calculate_monthly_average_order_value_consistency():
         overall_aov,
         abs=0.01
     )
+
+def test_generate_sales_summary_monthly_aov_value():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004"
+        ],
+        "Customer ID": [101, 101, 102, 103, 104],
+        "StockCode": [
+            "P001", "P002", "P003", "P004", "P005"
+        ],
+        "Description": [
+            "Kalem", "Defter", "Silgi", "Cetvel", "Kitap"
+        ],
+        "Quantity": [2, 3, 5, 6, 8],
+        "Price": [100.0] * 5,
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-01",
+            "2009-12-15",
+            "2010-01-05",
+            "2010-01-20"
+        ])
+    })
+
+    summary = generate_sales_summary(df)
+
+    expected = [
+        {"Month": "2009-12", "AOV": 500.0},
+        {"Month": "2010-01", "AOV": 700.0}
+    ]
+
+    assert summary["monthly_aov"] == expected
+
+def test_generate_sales_summary_monthly_aov_json_serializable():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV001",
+            "INV002",
+            "INV003"
+        ],
+        "Customer ID": [101, 101, 102, 103],
+        "StockCode": ["P001", "P002", "P003", "P004"],
+        "Description": [
+            "Kalem", "Defter", "Silgi", "Cetvel"
+        ],
+        "Quantity": [2, 3, 4, 8],
+        "Price": [100.0] * 4,
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-01",
+            "2009-12-15",
+            "2010-01-05"
+        ])
+    })
+
+    summary = generate_sales_summary(df)
+
+    json_output = json.dumps(summary)
+
+    restored_summary = json.loads(json_output)
+
+    expected = [
+        {"Month": "2009-12", "AOV": 450.0},
+        {"Month": "2010-01", "AOV": 800.0}
+    ]
+
+    assert restored_summary["monthly_aov"] == expected
+
+def test_calculate_monthly_units_sold():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-15",
+            "2009-12-20",
+            "2010-01-05",
+            "2010-01-20"
+        ]),
+        "Quantity": [5, 3, 7, 4, 6]
+    })
+
+    result = calculate_monthly_units_sold(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex([
+            "2009-12",
+            "2010-01"
+        ], freq="M"),
+        "Units": [15, 10]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_monthly_units_sold_sorted_months():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-02-10",
+            "2009-12-01",
+            "2010-01-15",
+            "2009-12-20",
+            "2010-02-25"
+        ]),
+        "Quantity": [8, 5, 4, 7, 6]
+    })
+
+    result = calculate_monthly_units_sold(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex([
+            "2009-12",
+            "2010-01",
+            "2010-02"
+        ], freq="M"),
+        "Units": [12, 4, 14]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+    assert result["Month"].is_monotonic_increasing
+
+def test_calculate_monthly_units_sold_different_years():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-15",
+            "2010-12-05",
+            "2010-12-20",
+            "2011-12-10",
+            "2011-12-25"
+        ]),
+        "Quantity": [5, 10, 20, 30, 40, 60]
+    })
+
+    result = calculate_monthly_units_sold(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex([
+            "2009-12",
+            "2010-12",
+            "2011-12"
+        ], freq="M"),
+        "Units": [15, 50, 100]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_monthly_units_sold_missing_dates():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            None,
+            "2009-12-15",
+            "2010-01-05",
+            None
+        ]),
+        "Quantity": [5, 100, 10, 20, 200]
+    })
+
+    result = calculate_monthly_units_sold(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex([
+            "2009-12",
+            "2010-01"
+        ], freq="M"),
+        "Units": [15, 20]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_monthly_units_sold_invalid_dates():
+
+    df = pd.DataFrame({
+        "InvoiceDate": [
+            "2009-12-01",
+            "invalid_date",
+            "2010-01-05"
+        ],
+        "Quantity": [5, 10, 20]
+    })
+
+    with pytest.raises(ValueError):
+        calculate_monthly_units_sold(df)
+
+def test_calculate_monthly_units_sold_empty_dataframe():
+
+    df = pd.DataFrame(
+        columns=["InvoiceDate", "Quantity"]
+    )
+
+    result = calculate_monthly_units_sold(df)
+
+    assert isinstance(result, pd.DataFrame)
+
+    assert result.empty
+
+    assert list(result.columns) == ["Month", "Units"]
+
+@pytest.mark.parametrize(
+    "missing_column",
+    ["InvoiceDate", "Quantity"]
+)
+def test_calculate_monthly_units_sold_missing_columns(
+    missing_column
+):
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2010-01-05"
+        ]),
+        "Quantity": [5, 10]
+    })
+
+    df = df.drop(columns=[missing_column])
+
+    with pytest.raises(
+        ValueError,
+        match=f"Missing required column: {missing_column}"
+    ):
+        calculate_monthly_units_sold(df)
+
+def test_calculate_monthly_units_sold_does_not_modify_original():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-05",
+            "2009-12-01",
+            "2009-12-15",
+            "2010-01-20"
+        ]),
+        "Quantity": [4, 5, 10, 6]
+    })
+
+    original_df = df.copy(deep=True)
+
+    calculate_monthly_units_sold(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+def test_calculate_monthly_units_sold_consistency():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-15",
+            "2010-01-05",
+            "2010-01-20",
+            "2010-02-10",
+            "2010-02-25"
+        ]),
+        "Quantity": [5, 10, 20, 30, 40, 60]
+    })
+
+    monthly_units = calculate_monthly_units_sold(df)
+
+    total_monthly_units = monthly_units["Units"].sum()
+
+    total_units = calculate_total_units_sold(df)
+
+    assert total_monthly_units == total_units
+
+def test_generate_sales_summary_monthly_units_sold_value():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001",
+            "INV001",
+            "INV002",
+            "INV003",
+            "INV004"
+        ],
+        "Customer ID": [101, 101, 102, 103, 104],
+        "StockCode": [
+            "P001", "P002", "P003", "P004", "P005"
+        ],
+        "Description": [
+            "Kalem", "Defter", "Silgi", "Cetvel", "Kitap"
+        ],
+        "Quantity": [5, 3, 7, 4, 6],
+        "Price": [10.0, 20.0, 5.0, 15.0, 30.0],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-01",
+            "2009-12-15",
+            "2010-01-05",
+            "2010-01-20"
+        ])
+    })
+
+    summary = generate_sales_summary(df)
+
+    expected = [
+        {"Month": "2009-12", "Units": 15},
+        {"Month": "2010-01", "Units": 10}
+    ]
+
+    assert summary["monthly_units_sold"] == expected
+
+def test_generate_sales_summary_monthly_units_sold_json():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001", "INV001", "INV002", "INV003"
+        ],
+        "Customer ID": [101, 101, 102, 103],
+        "StockCode": ["P001", "P002", "P003", "P004"],
+        "Description": ["Kalem", "Defter", "Silgi", "Cetvel"],
+        "Quantity": [5, 3, 7, 10],
+        "Price": [10.0, 20.0, 5.0, 15.0],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-01",
+            "2009-12-15",
+            "2010-01-05"
+        ])
+    })
+
+    summary = generate_sales_summary(df)
+
+    json_output = json.dumps(summary)
+
+    restored_summary = json.loads(json_output)
+
+    expected = [
+        {"Month": "2009-12", "Units": 15},
+        {"Month": "2010-01", "Units": 10}
+    ]
+
+    assert restored_summary["monthly_units_sold"] == expected
+
+def test_calculate_monthly_revenue_growth_positive():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-15",
+            "2010-01-05",
+            "2010-01-20"
+        ]),
+        "Quantity": [4, 6, 7, 8],
+        "Price": [100.0, 100.0, 100.0, 100.0]
+    })
+
+    result = calculate_monthly_revenue_growth(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex([
+            "2009-12",
+            "2010-01"
+        ], freq="M"),
+        "GrowthRate": [float("nan"), 50.0]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_monthly_revenue_growth_negative():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-15",
+            "2010-01-05",
+            "2010-01-20"
+        ]),
+        "Quantity": [8, 12, 5, 10],
+        "Price": [100.0, 100.0, 100.0, 100.0]
+    })
+
+    result = calculate_monthly_revenue_growth(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex([
+            "2009-12",
+            "2010-01"
+        ], freq="M"),
+        "GrowthRate": [float("nan"), -25.0]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_monthly_revenue_growth_zero():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-15",
+            "2010-01-05",
+            "2010-01-20"
+        ]),
+        "Quantity": [4, 6, 3, 7],
+        "Price": [100.0, 100.0, 100.0, 100.0]
+    })
+
+    result = calculate_monthly_revenue_growth(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex([
+            "2009-12",
+            "2010-01"
+        ], freq="M"),
+        "GrowthRate": [float("nan"), 0.0]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_monthly_revenue_growth_single_month():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-15",
+            "2009-12-25"
+        ]),
+        "Quantity": [5, 10, 15],
+        "Price": [100.0, 100.0, 100.0]
+    })
+
+    result = calculate_monthly_revenue_growth(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex([
+            "2009-12"
+        ], freq="M"),
+        "GrowthRate": [float("nan")]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+    assert pd.isna(result.loc[0, "GrowthRate"])
+
+def test_calculate_monthly_revenue_growth_zero_previous_revenue():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2010-01-05",
+            "2010-02-10"
+        ]),
+        "Quantity": [0, 10, 15],
+        "Price": [100.0, 100.0, 100.0]
+    })
+
+    result = calculate_monthly_revenue_growth(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex([
+            "2009-12",
+            "2010-01",
+            "2010-02"
+        ], freq="M"),
+        "GrowthRate": [
+            float("nan"),
+            float("nan"),
+            50.0
+        ]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_monthly_revenue_growth_missing_month():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2010-01-05",
+            "2010-03-10",
+            "2010-04-15"
+        ]),
+        "Quantity": [10, 15, 30, 45],
+        "Price": [100.0, 100.0, 100.0, 100.0]
+    })
+
+    result = calculate_monthly_revenue_growth(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex([
+            "2009-12",
+            "2010-01",
+            "2010-03",
+            "2010-04"
+        ], freq="M"),
+        "GrowthRate": [
+            float("nan"),
+            50.0,
+            float("nan"),
+            50.0
+        ]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_monthly_revenue_growth_sorted_months():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-02-10",
+            "2009-12-01",
+            "2010-01-05",
+            "2009-12-15"
+        ]),
+        "Quantity": [30, 4, 20, 6],
+        "Price": [100.0, 100.0, 100.0, 100.0]
+    })
+
+    result = calculate_monthly_revenue_growth(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex([
+            "2009-12",
+            "2010-01",
+            "2010-02"
+        ], freq="M"),
+        "GrowthRate": [
+            float("nan"),
+            100.0,
+            50.0
+        ]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+    assert result["Month"].is_monotonic_increasing
+
+def test_calculate_monthly_revenue_growth_rounding():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2010-01-05",
+            "2010-02-10"
+        ]),
+        "Quantity": [3, 4, 3],
+        "Price": [100.0, 100.0, 100.0]
+    })
+
+    result = calculate_monthly_revenue_growth(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex([
+            "2009-12",
+            "2010-01",
+            "2010-02"
+        ], freq="M"),
+        "GrowthRate": [
+            float("nan"),
+            33.33,
+            -25.0
+        ]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_monthly_revenue_growth_empty_dataframe():
+
+    df = pd.DataFrame(
+        columns=["InvoiceDate", "Quantity", "Price"]
+    )
+
+    result = calculate_monthly_revenue_growth(df)
+
+    assert isinstance(result, pd.DataFrame)
+
+    assert result.empty
+
+    assert list(result.columns) == ["Month", "GrowthRate"]
+
+def test_calculate_monthly_revenue_growth_missing_dates():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            None,
+            "2009-12-15",
+            "2010-01-05",
+            None,
+            "2010-02-10"
+        ]),
+        "Quantity": [4, 100, 6, 15, 200, 30],
+        "Price": [100.0] * 6
+    })
+
+    result = calculate_monthly_revenue_growth(df)
+
+    expected = pd.DataFrame({
+        "Month": pd.PeriodIndex([
+            "2009-12",
+            "2010-01",
+            "2010-02"
+        ], freq="M"),
+        "GrowthRate": [
+            float("nan"),
+            50.0,
+            100.0
+        ]
+    })
+
+    pd.testing.assert_frame_equal(result, expected)
+
+def test_calculate_monthly_revenue_growth_invalid_dates():
+
+    df = pd.DataFrame({
+        "InvoiceDate": [
+            "2009-12-01",
+            "invalid_date",
+            "2010-01-05"
+        ],
+        "Quantity": [10, 20, 15],
+        "Price": [100.0, 100.0, 100.0]
+    })
+
+    with pytest.raises(ValueError):
+        calculate_monthly_revenue_growth(df)
+
+@pytest.mark.parametrize(
+    "missing_column",
+    ["InvoiceDate", "Quantity", "Price"]
+)
+def test_calculate_monthly_revenue_growth_missing_column(
+    missing_column
+):
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2010-01-05"
+        ]),
+        "Quantity": [10, 15],
+        "Price": [100.0, 100.0]
+    })
+
+    df = df.drop(columns=[missing_column])
+
+    with pytest.raises(
+        ValueError,
+        match=f"Missing required column: {missing_column}"
+    ):
+        calculate_monthly_revenue_growth(df)
+
+def test_calculate_monthly_revenue_growth_does_not_modify_dataframe():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-05",
+            "2009-12-01",
+            "2009-12-15",
+            "2010-02-10"
+        ]),
+        "Quantity": [15, 4, 6, 30],
+        "Price": [100.0, 100.0, 100.0, 100.0]
+    })
+
+    original_df = df.copy(deep=True)
+
+    calculate_monthly_revenue_growth(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+def test_generate_sales_summary_monthly_revenue_growth():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001", "INV001", "INV002",
+            "INV003", "INV004"
+        ],
+        "Customer ID": [101, 101, 102, 103, 104],
+        "StockCode": ["P001", "P002", "P003", "P004", "P005"],
+        "Description": [
+            "Kalem", "Defter", "Silgi", "Cetvel", "Kitap"
+        ],
+        "Quantity": [4, 3, 3, 15, 12],
+        "Price": [100.0] * 5,
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-01",
+            "2009-12-15",
+            "2010-01-05",
+            "2010-02-10"
+        ])
+    })
+
+    summary = generate_sales_summary(df)
+
+    expected = [
+        {"Month": "2009-12", "GrowthRate": None},
+        {"Month": "2010-01", "GrowthRate": 50.0},
+        {"Month": "2010-02", "GrowthRate": -20.0}
+    ]
+
+    assert summary["monthly_revenue_growth"] == expected
+
+def test_generate_sales_summary_monthly_revenue_growth_json_serializable():
+
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001", "INV001", "INV002", "INV003"
+        ],
+        "Customer ID": [101, 101, 102, 103],
+        "StockCode": ["P001", "P002", "P003", "P004"],
+        "Description": [
+            "Kalem", "Defter", "Silgi", "Cetvel"
+        ],
+        "Quantity": [4, 6, 15, 15],
+        "Price": [100.0] * 4,
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-01",
+            "2010-01-05",
+            "2010-02-10"
+        ])
+    })
+
+    summary = generate_sales_summary(df)
+
+    json_output = json.dumps(
+        summary,
+        allow_nan=False
+    )
+
+    restored_summary = json.loads(json_output)
+
+    expected = [
+        {"Month": "2009-12", "GrowthRate": None},
+        {"Month": "2010-01", "GrowthRate": 50.0},
+        {"Month": "2010-02", "GrowthRate": 0.0}
+    ]
+
+    assert restored_summary["monthly_revenue_growth"] == expected
+
+    assert restored_summary == summary
