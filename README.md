@@ -537,7 +537,7 @@ source .venv/bin/activate
 ### 4. Install Dependencies
 
 ```bash
-python -m pip install pandas numpy openpyxl pytest
+python -m pip install -r requirements-dev.txt
 ```
 
 ### 5. Prepare the Dataset

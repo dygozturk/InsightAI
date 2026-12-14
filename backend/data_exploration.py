@@ -1,5 +1,8 @@
-import pandas as pd
+import argparse
 from pathlib import Path
+from time import perf_counter
+
+import pandas as pd
 
 from backend.analytics import (
     calculate_total_revenue,
@@ -8,6 +11,10 @@ from backend.analytics import (
     get_top_selling_products,
     get_top_revenue_products,
     generate_sales_summary
+)
+from backend.data_loader import (
+    RETAIL_DTYPES,
+    load_dataset,
 )
 from backend.data_pipeline import (
     run_cleaning_pipeline,
@@ -28,8 +35,15 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_PATH = BASE_DIR / "data" / "raw" / "online_retail_II.xlsx"
 
 
-def main():
+
+def main(sample_size=1000):
+    start_time = perf_counter()
+
     print("InsightAI - Veri Kesfi")
+    print(
+        f"Calisma modu: "
+        f"{'Full Dataset' if sample_size is None else f'Sample ({sample_size:,} rows)'}"
+    )
     print(f"Pandas surumu: {pd.__version__}")
 
     if not DATA_PATH.exists():
@@ -38,16 +52,17 @@ def main():
 
     print("Excel dosyasi bulundu!")
 
-    excel_file = pd.ExcelFile(DATA_PATH)
-    print("Excel calisma sayfalari:")
-    for sheet in excel_file.sheet_names:
-        print(f"- {sheet}")
+    with pd.ExcelFile(DATA_PATH) as excel_file:
+        print("Excel calisma sayfalari:")
+        for sheet in excel_file.sheet_names:
+            print(f"- {sheet}")
 
     print("\n--- ILK 5 SATIR ---")
-    df = pd.read_excel(
-        excel_file,
+    df = load_dataset(
+        file_path=DATA_PATH,
         sheet_name="Year 2009-2010",
-        nrows=5
+        nrows=5,
+        dtype=RETAIL_DTYPES,
     )
     print(df.to_string(index=False))
 
@@ -56,17 +71,21 @@ def main():
 
     print("\n--- VERI TIPLERI ---")
     print(df.dtypes)
-    print("\n--- ILK 1000 SATIR: VERI KALITESI ---")
-    sample_df = pd.read_excel(
-        excel_file,
+
+    print("\n--- VERI YUKLEME VE KALITE ANALIZI ---")
+    load_start_time = perf_counter()
+    
+    sample_df = load_dataset(
+        file_path=excel_file,
         sheet_name="Year 2009-2010",
-        nrows=1000,
-        dtype={
-            "Invoice": str,
-            "StockCode": str,
-            "Customer ID": str
-        }
+        nrows=sample_size,
+        dtype=RETAIL_DTYPES,
     )
+
+    load_duration = perf_counter() - load_start_time
+    print(f"Veri yukleme suresi: {load_duration:.2f} saniye")
+    print(f"Yuklenen kayit sayisi: {len(sample_df):,}")
+
     raw_df = sample_df.copy()
 
     print(f"Satir sayisi: {sample_df.shape[0]}")
@@ -185,11 +204,29 @@ def main():
     }
 
     # Satis analizi sonuclarini rapora ekle
+    analytics_start_time = perf_counter()
     sales_summary = generate_sales_summary(cleaned_df)
+    analytics_duration = (
+        perf_counter() - analytics_start_time
+    )
 
+    print(
+        f"Analiz motoru calisma suresi: "
+        f"{analytics_duration:.2f} saniye"
+    )
+    
     report_data["sales_metrics"] = sales_summary
     
-    report_path = BASE_DIR / "reports" / "data_quality_report.json"
+    if sample_size is None:
+        report_filename = "data_quality_report_full.json"
+    elif sample_size == 1000:
+        report_filename = "data_quality_report.json"
+    else:
+        report_filename = (
+            f"data_quality_report_{sample_size}.json"
+        )
+
+    report_path = BASE_DIR / "reports" / report_filename
 
     saved_path = save_quality_report(
         report_data,
@@ -359,5 +396,40 @@ def main():
     print(top_revenue_products.to_string(index=False))
 
 
+
+    total_duration = perf_counter() - start_time
+
+    print("\n--- PERFORMANCE SUMMARY ---")
+    print(f"Data loading: {load_duration:.2f} seconds")
+    print(f"Analytics: {analytics_duration:.2f} seconds")
+    print(f"Total execution: {total_duration:.2f} seconds")
+
+
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(
+        description="InsightAI Data Analysis Engine"
+    )
+
+    mode = parser.add_mutually_exclusive_group()
+
+    mode.add_argument(
+        "--sample-size",
+        type=int,
+        default=1000,
+        help="Number of rows to analyze"
+    )
+
+    mode.add_argument(
+        "--full",
+        action="store_true",
+        help="Analyze the entire worksheet"
+    )
+
+    args = parser.parse_args()
+
+    if args.sample_size <= 0:
+        parser.error("--sample-size must be greater than zero")
+
+    sample_size = None if args.full else args.sample_size
+
+    main(sample_size=sample_size)
