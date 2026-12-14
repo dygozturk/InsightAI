@@ -27,7 +27,15 @@ from backend.analytics import (
     calculate_daily_orders,
     calculate_monthly_average_order_value,
     calculate_monthly_units_sold,
-    calculate_monthly_revenue_growth
+    calculate_monthly_revenue_growth,
+    dataframe_to_records,
+    filter_product_records,
+    get_product_descriptions,
+    calculate_customer_data_coverage,
+    calculate_customer_revenue_coverage,
+    detect_missing_months,
+    calculate_time_series_coverage,
+    detect_partial_boundary_months
 )
 
 
@@ -421,8 +429,25 @@ def test_generate_sales_summary_schema():
         "daily_orders",
         "monthly_aov",
         "monthly_units_sold",
-        "monthly_revenue_growth"
+        "monthly_revenue_growth",
+        "customer_data_coverage",
+        "customer_revenue_coverage",
+        "time_series_coverage",
     }
+    
+    expected_coverage_keys = {
+        "start_date",
+        "end_date",
+        "observed_months",
+        "expected_months",
+        "missing_month_count",
+        "missing_months",
+        "monthly_coverage_rate",
+    }
+
+    assert set(
+        summary["time_series_coverage"].keys()
+    ) == expected_coverage_keys
 
     assert set(summary.keys()) == expected_keys
 
@@ -452,7 +477,10 @@ def test_generate_sales_summary_schema():
     assert isinstance(summary["monthly_aov"], list)
     assert isinstance(summary["monthly_units_sold"], list)
     assert isinstance(summary["monthly_revenue_growth"], list)
-
+    assert isinstance(summary["customer_data_coverage"], float)
+    assert isinstance(summary["customer_revenue_coverage"], float)
+    assert isinstance(summary["time_series_coverage"], dict)
+    
 def test_generate_sales_summary_missing_price_column():
 
     df = pd.DataFrame({
@@ -4596,3 +4624,1580 @@ def test_generate_sales_summary_monthly_revenue_growth_json_serializable():
     assert restored_summary["monthly_revenue_growth"] == expected
 
     assert restored_summary == summary
+
+def test_top_revenue_products_rounding():
+    df = pd.DataFrame({
+        "StockCode": ["A01", "A01", "B02"],
+        "Description": ["Kalem", "Kalem", "Defter"],
+        "Quantity": [3, 2, 1],
+        "Price": [0.1, 0.2, 1.23456],
+    })
+
+    result = get_top_revenue_products(df)
+
+    assert result["Revenue"].tolist() == [
+        1.23, 0.70
+    ]
+
+
+@pytest.mark.parametrize(
+    "function",
+    [
+        get_top_selling_products,
+        get_top_revenue_products,
+        get_top_revenue_customers,
+    ],
+)
+@pytest.mark.parametrize(
+    "top_n",
+    [1.5, "5", True, False, None],
+)
+def test_ranking_rejects_invalid_top_n_types(
+    function, top_n
+):
+    df = pd.DataFrame({
+        "StockCode": ["A01", "B02"],
+        "Description": ["Kalem", "Defter"],
+        "Customer ID": [101, 102],
+        "Quantity": [5, 10],
+        "Price": [10.0, 20.0],
+    })
+
+    with pytest.raises(ValueError, match="top_n"):
+        function(df, top_n=top_n)
+
+
+def test_top_revenue_products_missing_description():
+    df = pd.DataFrame({
+        "StockCode": ["A01", "B02", "B02"],
+        "Description": ["Kalem", None, None],
+        "Quantity": [5, 10, 2],
+        "Price": [10.0, 20.0, 20.0],
+    })
+
+    result = get_top_revenue_products(df)
+
+    assert len(result) == 2
+    assert result.loc[0, "StockCode"] == "B02"
+    assert pd.isna(result.loc[0, "Description"])
+    assert result.loc[0, "Revenue"] == 240.0
+    assert result["Revenue"].sum() == 290.0
+
+@pytest.mark.parametrize(
+    "missing_value",
+    [None, float("nan"), pd.NA, pd.NaT],
+)
+def test_dataframe_to_records_missing_values(missing_value):
+    df = pd.DataFrame({
+        "Value": [missing_value]
+    })
+
+    result = dataframe_to_records(df)
+
+    assert result == [{"Value": None}]
+
+
+def test_dataframe_to_records_valid_values():
+    df = pd.DataFrame({
+        "Product": ["Kalem", "Defter"],
+        "Revenue": [100.50, 200.75],
+        "Quantity": [5, 10],
+    })
+
+    result = dataframe_to_records(df)
+
+    assert result == [
+        {
+            "Product": "Kalem",
+            "Revenue": 100.50,
+            "Quantity": 5,
+        },
+        {
+            "Product": "Defter",
+            "Revenue": 200.75,
+            "Quantity": 10,
+        },
+    ]
+
+
+def test_dataframe_to_records_empty():
+    df = pd.DataFrame(columns=["Value"])
+
+    assert dataframe_to_records(df) == []
+
+
+def test_dataframe_to_records_no_mutation():
+    df = pd.DataFrame({
+        "Revenue": [100.0, float("nan")]
+    })
+
+    original_df = df.copy(deep=True)
+
+    dataframe_to_records(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+
+def test_dataframe_to_records_strict_json():
+    df = pd.DataFrame({
+        "Description": ["Kalem", None],
+        "Revenue": [100.0, float("nan")],
+    })
+
+    records = dataframe_to_records(df)
+
+    json_string = json.dumps(
+        records,
+        allow_nan=False
+    )
+
+    assert json.loads(json_string) == records
+
+
+def test_sales_summary_missing_description_json():
+    df = pd.DataFrame({
+        "Invoice": ["INV001", "INV002"],
+        "Customer ID": [101, 102],
+        "StockCode": ["A01", "B02"],
+        "Description": ["Kalem", None],
+        "Quantity": [5, 10],
+        "Price": [10.0, 20.0],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2010-01-01",
+        ]),
+    })
+
+    summary = generate_sales_summary(df)
+
+    top_product = summary["top_revenue_products"][0]
+
+    assert top_product["StockCode"] == "B02"
+    assert top_product["Description"] is None
+    assert top_product["Revenue"] == 200.0
+
+    json_string = json.dumps(
+        summary,
+        allow_nan=False
+    )
+
+    assert json.loads(json_string) == summary
+
+@pytest.mark.parametrize(
+    "stock_code",
+    [
+        "POST",
+        "DOT",
+        "M",
+        "BANK CHARGES",
+        "D",
+        "C2",
+        "post",
+        " Post ",
+        None,
+        "",
+        "   ",
+    ],
+)
+def test_filter_product_records_excluded_codes(stock_code):
+    df = pd.DataFrame({
+        "StockCode": ["A01", stock_code],
+        "Quantity": [5, 10],
+    })
+
+    result = filter_product_records(df)
+
+    assert len(result) == 1
+    assert result["StockCode"].tolist() == ["A01"]
+
+
+def test_filter_product_records_valid_products():
+    df = pd.DataFrame({
+        "StockCode": ["A01", "84879", "POST01"],
+        "Quantity": [5, 10, 15],
+    })
+
+    result = filter_product_records(df)
+
+    pd.testing.assert_frame_equal(result, df)
+
+
+def test_filter_product_records_empty():
+    df = pd.DataFrame(columns=["StockCode"])
+
+    result = filter_product_records(df)
+
+    assert result.empty
+
+
+def test_filter_product_records_missing_column():
+    df = pd.DataFrame({
+        "Quantity": [5, 10]
+    })
+
+    with pytest.raises(ValueError, match="StockCode"):
+        filter_product_records(df)
+
+
+def test_filter_product_records_no_mutation():
+    df = pd.DataFrame({
+        "StockCode": ["A01", " post ", "B02"],
+        "Quantity": [5, 10, 15],
+    })
+
+    original_df = df.copy(deep=True)
+
+    filter_product_records(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+
+@pytest.mark.parametrize(
+    "function",
+    [
+        get_top_selling_products,
+        get_top_revenue_products,
+    ],
+)
+def test_product_rankings_exclude_non_products(function):
+    df = pd.DataFrame({
+        "StockCode": ["A01", "POST", "B02", "DOT"],
+        "Description": [
+            "Kalem",
+            "Postage",
+            "Defter",
+            "Dotcom Postage",
+        ],
+        "Quantity": [5, 100, 10, 200],
+        "Price": [10.0, 50.0, 20.0, 100.0],
+    })
+
+    result = function(df)
+
+    assert result["StockCode"].tolist() == [
+        "B02", "A01"
+    ]
+
+
+def test_non_product_filter_preserves_total_revenue():
+    df = pd.DataFrame({
+        "StockCode": ["A01", "POST"],
+        "Description": ["Kalem", "Postage"],
+        "Quantity": [5, 1],
+        "Price": [10.0, 20.0],
+    })
+
+    products = get_top_revenue_products(df)
+
+    assert products["Revenue"].sum() == 50.0
+    assert calculate_total_revenue(df) == 70.0
+
+def test_get_product_descriptions_first_valid():
+    df = pd.DataFrame({
+        "StockCode": ["A01", "A01", "A01", "B02"],
+        "Description": [
+            None,
+            "Blue Mug",
+            "Blue Ceramic Mug",
+            "Red Mug",
+        ],
+    })
+
+    result = get_product_descriptions(df)
+
+    assert result["StockCode"].tolist() == ["A01", "B02"]
+    assert result["Description"].tolist() == [
+        "Blue Mug", "Red Mug"
+    ]
+
+
+def test_get_product_descriptions_blank_values():
+    df = pd.DataFrame({
+        "StockCode": ["A01", "A01", "A01"],
+        "Description": ["", "   ", "  Blue Mug  "],
+    })
+
+    result = get_product_descriptions(df)
+
+    assert result.loc[0, "Description"] == "Blue Mug"
+
+
+def test_get_product_descriptions_all_missing():
+    df = pd.DataFrame({
+        "StockCode": ["A01", "A01"],
+        "Description": [None, pd.NA],
+    })
+
+    result = get_product_descriptions(df)
+
+    assert len(result) == 1
+    assert pd.isna(result.loc[0, "Description"])
+
+
+def test_get_product_descriptions_empty():
+    df = pd.DataFrame(
+        columns=["StockCode", "Description"]
+    )
+
+    result = get_product_descriptions(df)
+
+    assert result.empty
+    assert result.columns.tolist() == [
+        "StockCode", "Description"
+    ]
+
+
+@pytest.mark.parametrize(
+    "missing_column",
+    ["StockCode", "Description"],
+)
+def test_get_product_descriptions_missing_column(
+    missing_column
+):
+    df = pd.DataFrame({
+        "StockCode": ["A01"],
+        "Description": ["Blue Mug"],
+    }).drop(columns=[missing_column])
+
+    with pytest.raises(ValueError, match=missing_column):
+        get_product_descriptions(df)
+
+
+def test_get_product_descriptions_no_mutation():
+    df = pd.DataFrame({
+        "StockCode": ["A01", "A01"],
+        "Description": ["  Blue Mug  ", None],
+    })
+
+    original_df = df.copy(deep=True)
+
+    get_product_descriptions(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+
+def test_top_selling_products_same_stock_code():
+    df = pd.DataFrame({
+        "StockCode": ["A01", "A01", "A01", "B02"],
+        "Description": [
+            "Blue Mug",
+            "Blue Ceramic Mug",
+            None,
+            "Red Mug",
+        ],
+        "Quantity": [10, 15, 5, 20],
+    })
+
+    result = get_top_selling_products(df)
+
+    assert len(result) == 2
+    assert result["StockCode"].tolist() == ["A01", "B02"]
+    assert result["Quantity"].tolist() == [30, 20]
+    assert result.loc[0, "Description"] == "Blue Mug"
+
+
+def test_top_revenue_products_same_stock_code():
+    df = pd.DataFrame({
+        "StockCode": ["A01", "A01", "A01", "B02"],
+        "Description": [
+            "Blue Mug",
+            "Blue Ceramic Mug",
+            None,
+            "Red Mug",
+        ],
+        "Quantity": [10, 15, 5, 20],
+        "Price": [10.0, 20.0, 10.0, 15.0],
+    })
+
+    result = get_top_revenue_products(df)
+
+    assert len(result) == 2
+    assert result["StockCode"].tolist() == ["A01", "B02"]
+    assert result["Revenue"].tolist() == [450.0, 300.0]
+
+
+@pytest.mark.parametrize(
+    "function",
+    [
+        get_top_selling_products,
+        get_top_revenue_products,
+    ],
+)
+def test_product_rankings_unique_stock_codes(function):
+    df = pd.DataFrame({
+        "StockCode": ["A01", "A01", "B02", "B02"],
+        "Description": [
+            "Blue Mug",
+            "Blue Ceramic Mug",
+            "Red Mug",
+            "Red Ceramic Mug",
+        ],
+        "Quantity": [5, 10, 15, 20],
+        "Price": [10.0, 20.0, 30.0, 40.0],
+    })
+
+    result = function(df)
+
+    assert result["StockCode"].is_unique
+
+
+def test_product_revenue_grouping_preserves_total():
+    df = pd.DataFrame({
+        "StockCode": ["A01", "A01", "B02", "POST"],
+        "Description": [
+            "Blue Mug",
+            "Blue Ceramic Mug",
+            "Red Mug",
+            "Postage",
+        ],
+        "Quantity": [5, 10, 15, 1],
+        "Price": [10.0, 20.0, 30.0, 50.0],
+    })
+
+    result = get_top_revenue_products(df)
+
+    product_df = filter_product_records(df)
+
+    assert result["Revenue"].sum() == pytest.approx(
+        calculate_total_revenue(product_df)
+    )
+
+def test_monthly_revenue_default_rounding():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01"
+        ]),
+        "Quantity": [1],
+        "Price": [10.004],
+    })
+
+    result = calculate_monthly_revenue(df)
+
+    assert result.loc[0, "Revenue"] == 10.00
+
+
+def test_monthly_revenue_without_rounding():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01"
+        ]),
+        "Quantity": [1],
+        "Price": [10.004],
+    })
+
+    result = calculate_monthly_revenue(
+        df,
+        round_result=False
+    )
+
+    assert result.loc[0, "Revenue"] == pytest.approx(
+        10.004
+    )
+
+
+def test_monthly_aov_without_early_rounding():
+    df = pd.DataFrame({
+        "Invoice": ["INV001", "INV002"],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-02",
+        ]),
+        "Quantity": [1, 1],
+        "Price": [10.0055, 10.0055],
+    })
+
+    result = calculate_monthly_average_order_value(df)
+
+    assert result.loc[0, "AOV"] == 10.01
+
+
+def test_monthly_growth_without_early_rounding():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2010-01-01",
+        ]),
+        "Quantity": [1, 1],
+        "Price": [10.004, 20.004],
+    })
+
+    result = calculate_monthly_revenue_growth(df)
+
+    assert pd.isna(result.loc[0, "GrowthRate"])
+    assert result.loc[1, "GrowthRate"] == 99.96
+
+
+def test_monthly_growth_small_previous_revenue():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2010-01-01",
+        ]),
+        "Quantity": [1, 1],
+        "Price": [0.004, 0.008],
+    })
+
+    result = calculate_monthly_revenue_growth(df)
+
+    assert pd.isna(result.loc[0, "GrowthRate"])
+    assert result.loc[1, "GrowthRate"] == 100.0
+
+
+@pytest.mark.parametrize(
+    "round_result",
+    [True, False],
+)
+def test_monthly_revenue_precision_no_mutation(
+    round_result
+):
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2010-01-01",
+        ]),
+        "Quantity": [2, 3],
+        "Price": [10.004, 20.006],
+    })
+
+    original_df = df.copy(deep=True)
+
+    calculate_monthly_revenue(
+        df,
+        round_result=round_result
+    )
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+
+def test_top_revenue_customers_default_rounding():
+    df = pd.DataFrame({
+        "Customer ID": [101, 102],
+        "Quantity": [1, 1],
+        "Price": [10.004, 20.006],
+    })
+
+    result = get_top_revenue_customers(df)
+
+    assert result["Revenue"].tolist() == [
+        20.01, 10.00
+    ]
+
+
+def test_top_revenue_customers_without_rounding():
+    df = pd.DataFrame({
+        "Customer ID": [101, 102],
+        "Quantity": [1, 1],
+        "Price": [10.004, 20.006],
+    })
+
+    result = get_top_revenue_customers(
+        df,
+        round_result=False
+    )
+
+    assert result["Revenue"].tolist() == pytest.approx(
+        [20.006, 10.004]
+    )
+
+
+def test_top_customer_share_without_early_rounding():
+    df = pd.DataFrame({
+        "Customer ID": [101, 102],
+        "Quantity": [1, 1],
+        "Price": [10.004, 20.004],
+    })
+
+    result = calculate_top_customer_revenue_share(
+        df,
+        top_n=1
+    )
+
+    assert result == 66.66
+
+
+def test_top_customer_share_small_revenue():
+    df = pd.DataFrame({
+        "Customer ID": [101, 102],
+        "Quantity": [1, 1],
+        "Price": [0.004, 0.008],
+    })
+
+    result = calculate_top_customer_revenue_share(
+        df,
+        top_n=1
+    )
+
+    assert result == 66.67
+
+
+def test_top_customer_share_all_customers_precision():
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, 103],
+        "Quantity": [1, 1, 1],
+        "Price": [10.004, 20.004, 30.004],
+    })
+
+    result = calculate_top_customer_revenue_share(
+        df,
+        top_n=10
+    )
+
+    assert result == 100.0
+
+
+def test_top_customer_share_missing_customer_precision():
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, None],
+        "Quantity": [1, 1, 1],
+        "Price": [10.004, 20.004, 30.004],
+    })
+
+    result = calculate_top_customer_revenue_share(
+        df,
+        top_n=10
+    )
+
+    assert result == 50.0
+
+
+@pytest.mark.parametrize(
+    "round_result",
+    [True, False],
+)
+def test_top_revenue_customers_precision_no_mutation(
+    round_result
+):
+    df = pd.DataFrame({
+        "Customer ID": [101, 102],
+        "Quantity": [2, 3],
+        "Price": [10.004, 20.006],
+    })
+
+    original_df = df.copy(deep=True)
+
+    get_top_revenue_customers(
+        df,
+        round_result=round_result
+    )
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+@pytest.mark.parametrize(
+    "customer_ids, expected",
+    [
+        ([101, 102, 103, 104], 100.0),
+        ([101, None, 103, None], 50.0),
+        ([None, None, None], 0.0),
+        ([101, 102, None], 66.67),
+        ([101, None, None], 33.33),
+        ([101, 101, 101, None], 75.0),
+        ([101, pd.NA, float("nan")], 33.33),
+        (["101", "102", None], 66.67),
+    ],
+)
+def test_customer_data_coverage(
+    customer_ids, expected
+):
+    df = pd.DataFrame({
+        "Customer ID": customer_ids
+    })
+
+    result = calculate_customer_data_coverage(df)
+
+    assert result == expected
+    assert isinstance(result, float)
+
+
+def test_customer_data_coverage_empty():
+    df = pd.DataFrame(
+        columns=["Customer ID"]
+    )
+
+    assert calculate_customer_data_coverage(df) == 0.0
+
+
+def test_customer_data_coverage_missing_column():
+    df = pd.DataFrame({
+        "Quantity": [5, 10]
+    })
+
+    with pytest.raises(
+        ValueError,
+        match="Missing required column: Customer ID"
+    ):
+        calculate_customer_data_coverage(df)
+
+
+def test_customer_data_coverage_no_mutation():
+    df = pd.DataFrame({
+        "Customer ID": [101, None, 102],
+        "Quantity": [5, 10, 15],
+    })
+
+    original_df = df.copy(deep=True)
+
+    calculate_customer_data_coverage(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+@pytest.mark.parametrize(
+    "customer_ids, quantities, prices, expected",
+    [
+        (
+            [101, 102],
+            [1, 1],
+            [100.0, 200.0],
+            100.0
+        ),
+        (
+            [101, 102, 103, None],
+            [1, 1, 1, 1],
+            [100.0, 200.0, 300.0, 400.0],
+            60.0
+        ),
+        (
+            [None, None],
+            [1, 1],
+            [100.0, 200.0],
+            0.0
+        ),
+        (
+            [101, None],
+            [1, 1],
+            [100.0, 200.0],
+            33.33
+        ),
+        (
+            [101, None],
+            [2, 3],
+            [100.0, 100.0],
+            40.0
+        ),
+        (
+            [101, 101, None],
+            [1, 1, 1],
+            [100.0, 200.0, 300.0],
+            50.0
+        ),
+        (
+            [101, pd.NA, float("nan")],
+            [1, 1, 1],
+            [100.0, 100.0, 100.0],
+            33.33
+        ),
+        (
+            ["101", "102", None],
+            [1, 1, 1],
+            [100.0, 100.0, 100.0],
+            66.67
+        ),
+        (
+            [101, None],
+            [1, 1],
+            [0.004, 0.008],
+            33.33
+        ),
+        (
+            [101, None],
+            [0, 0],
+            [100.0, 200.0],
+            0.0
+        ),
+    ],
+)
+def test_customer_revenue_coverage(
+    customer_ids,
+    quantities,
+    prices,
+    expected
+):
+    df = pd.DataFrame({
+        "Customer ID": customer_ids,
+        "Quantity": quantities,
+        "Price": prices,
+    })
+
+    result = calculate_customer_revenue_coverage(df)
+
+    assert result == expected
+    assert isinstance(result, float)
+
+
+def test_customer_revenue_coverage_empty():
+    df = pd.DataFrame(
+        columns=[
+            "Customer ID",
+            "Quantity",
+            "Price"
+        ]
+    )
+
+    assert calculate_customer_revenue_coverage(df) == 0.0
+
+
+@pytest.mark.parametrize(
+    "missing_column",
+    ["Customer ID", "Quantity", "Price"],
+)
+def test_customer_revenue_coverage_missing_column(
+    missing_column
+):
+    df = pd.DataFrame({
+        "Customer ID": [101, 102],
+        "Quantity": [5, 10],
+        "Price": [100.0, 200.0],
+    }).drop(columns=[missing_column])
+
+    with pytest.raises(
+        ValueError,
+        match=f"Missing required column: {missing_column}"
+    ):
+        calculate_customer_revenue_coverage(df)
+
+
+def test_customer_revenue_coverage_no_mutation():
+    df = pd.DataFrame({
+        "Customer ID": [101, None, 102],
+        "Quantity": [5, 10, 15],
+        "Price": [10.0, 20.0, 30.0],
+    })
+
+    original_df = df.copy(deep=True)
+
+    calculate_customer_revenue_coverage(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+
+def test_customer_revenue_coverage_consistency():
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, 103, None],
+        "Quantity": [1, 1, 1, 1],
+        "Price": [100.0, 200.0, 300.0, 400.0],
+    })
+
+    coverage = calculate_customer_revenue_coverage(df)
+
+    top_customer_share = (
+        calculate_top_customer_revenue_share(
+            df,
+            top_n=10
+        )
+    )
+
+    assert coverage == top_customer_share
+
+def test_sales_summary_customer_coverage_values():
+    df = pd.DataFrame({
+        "Invoice": [
+            "INV001", "INV002", "INV003", "INV004"
+        ],
+        "Customer ID": [101, 102, 103, None],
+        "StockCode": ["A01", "B02", "C03", "D04"],
+        "Description": [
+            "Kalem", "Defter", "Silgi", "Kitap"
+        ],
+        "Quantity": [1, 1, 1, 1],
+        "Price": [100.0, 200.0, 300.0, 400.0],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-02",
+            "2009-12-03",
+            "2009-12-04",
+        ]),
+    })
+
+    summary = generate_sales_summary(df)
+
+    assert summary["customer_data_coverage"] == 75.0
+    assert summary["customer_revenue_coverage"] == 60.0
+
+
+@pytest.mark.parametrize(
+    "customer_ids, expected",
+    [
+        ([101, 102], 100.0),
+        ([None, None], 0.0),
+    ],
+)
+def test_sales_summary_customer_coverage_boundaries(
+    customer_ids, expected
+):
+    df = pd.DataFrame({
+        "Invoice": ["INV001", "INV002"],
+        "Customer ID": customer_ids,
+        "StockCode": ["A01", "B02"],
+        "Description": ["Kalem", "Defter"],
+        "Quantity": [1, 1],
+        "Price": [100.0, 200.0],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-02",
+        ]),
+    })
+
+    summary = generate_sales_summary(df)
+
+    assert summary["customer_data_coverage"] == expected
+    assert summary["customer_revenue_coverage"] == expected
+
+
+def test_sales_summary_customer_coverage_empty():
+    df = pd.DataFrame({
+        "Invoice": pd.Series(dtype="string"),
+        "Customer ID": pd.Series(dtype="string"),
+        "StockCode": pd.Series(dtype="string"),
+        "Description": pd.Series(dtype="string"),
+        "Quantity": pd.Series(dtype="int64"),
+        "Price": pd.Series(dtype="float64"),
+        "InvoiceDate": pd.Series(dtype="datetime64[ns]"),
+    })
+
+    summary = generate_sales_summary(df)
+
+    assert summary["customer_data_coverage"] == 0.0
+    assert summary["customer_revenue_coverage"] == 0.0
+
+
+def test_sales_summary_customer_coverage_json():
+    df = pd.DataFrame({
+        "Invoice": ["INV001", "INV002"],
+        "Customer ID": [101, None],
+        "StockCode": ["A01", "B02"],
+        "Description": ["Kalem", "Defter"],
+        "Quantity": [1, 1],
+        "Price": [100.0, 300.0],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2010-01-01",
+        ]),
+    })
+
+    summary = generate_sales_summary(df)
+
+    json_data = json.dumps(
+        summary,
+        allow_nan=False
+    )
+
+    restored_summary = json.loads(json_data)
+
+    assert restored_summary["customer_data_coverage"] == 50.0
+    assert restored_summary["customer_revenue_coverage"] == 25.0
+
+
+def test_sales_summary_customer_coverage_consistency():
+    df = pd.DataFrame({
+        "Invoice": ["INV001", "INV002", "INV003"],
+        "Customer ID": [101, 102, None],
+        "StockCode": ["A01", "B02", "C03"],
+        "Description": ["Kalem", "Defter", "Silgi"],
+        "Quantity": [2, 3, 5],
+        "Price": [100.0, 200.0, 300.0],
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-02",
+            "2010-01-01",
+        ]),
+    })
+
+    summary = generate_sales_summary(df)
+
+    assert summary["customer_data_coverage"] == (
+        calculate_customer_data_coverage(df)
+    )
+
+    assert summary["customer_revenue_coverage"] == (
+        calculate_customer_revenue_coverage(df)
+    )
+
+    assert summary["top_customer_revenue_share"] <= (
+        summary["customer_revenue_coverage"]
+    )
+
+@pytest.mark.parametrize(
+    "dates, expected",
+    [
+        (
+            ["2010-01-01", "2010-02-01", "2010-03-01"],
+            []
+        ),
+        (
+            ["2010-01-01", "2010-03-01"],
+            ["2010-02"]
+        ),
+        (
+            ["2010-01-01", "2010-05-01"],
+            ["2010-02", "2010-03", "2010-04"]
+        ),
+        (
+            ["2009-11-01", "2010-02-01"],
+            ["2009-12", "2010-01"]
+        ),
+        (
+            ["2010-01-01", "2010-01-15"],
+            []
+        ),
+        (
+            ["2010-04-01", "2010-01-01", "2010-02-01"],
+            ["2010-03"]
+        ),
+        (
+            ["2010-01-01", None, "2010-03-01"],
+            ["2010-02"]
+        ),
+        (
+            [None, None],
+            []
+        ),
+        (
+            ["2010-01-01"],
+            []
+        ),
+        (
+            ["2010-01-01", "2010-03-01", "2010-05-01"],
+            ["2010-02", "2010-04"]
+        ),
+    ],
+)
+def test_detect_missing_months(dates, expected):
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime(dates)
+    })
+
+    result = detect_missing_months(df)
+
+    assert result == expected
+    assert isinstance(result, list)
+
+
+def test_detect_missing_months_empty():
+    df = pd.DataFrame(
+        columns=["InvoiceDate"]
+    )
+
+    assert detect_missing_months(df) == []
+
+
+def test_detect_missing_months_missing_column():
+    df = pd.DataFrame({
+        "Quantity": [5, 10]
+    })
+
+    with pytest.raises(
+        ValueError,
+        match="Missing required column: InvoiceDate"
+    ):
+        detect_missing_months(df)
+
+
+def test_detect_missing_months_invalid_date():
+    df = pd.DataFrame({
+        "InvoiceDate": [
+            "2010-01-01",
+            "invalid_date",
+            "2010-03-01",
+        ]
+    })
+
+    with pytest.raises(ValueError):
+        detect_missing_months(df)
+
+
+def test_detect_missing_months_no_mutation():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-03-01",
+            "2010-01-01",
+            None,
+        ])
+    })
+
+    original_df = df.copy(deep=True)
+
+    detect_missing_months(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+
+def test_detect_missing_months_json_compatibility():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            "2010-04-01",
+        ])
+    })
+
+    result = detect_missing_months(df)
+
+    restored = json.loads(
+        json.dumps(result, allow_nan=False)
+    )
+
+    assert restored == ["2010-02", "2010-03"]
+
+@pytest.mark.parametrize(
+    "dates, observed, expected, missing, rate",
+    [
+        (
+            ["2010-01-01", "2010-02-01", "2010-03-01"],
+            3, 3, [], 100.0
+        ),
+        (
+            ["2010-01-01", "2010-03-01"],
+            2, 3, ["2010-02"], 66.67
+        ),
+        (
+            ["2010-01-01", "2010-04-01"],
+            2, 4, ["2010-02", "2010-03"], 50.0
+        ),
+        (
+            ["2009-12-01", "2010-02-01"],
+            2, 3, ["2010-01"], 66.67
+        ),
+        (
+            ["2010-01-01", "2010-01-15"],
+            1, 1, [], 100.0
+        ),
+        (
+            ["2010-01-01"],
+            1, 1, [], 100.0
+        ),
+        (
+            ["2010-03-01", "2010-01-01", "2010-02-01"],
+            3, 3, [], 100.0
+        ),
+        (
+            ["2010-01-01", None, "2010-03-01"],
+            2, 3, ["2010-02"], 66.67
+        ),
+        (
+            ["2010-01-01", "2010-03-01", "2010-05-01"],
+            3, 5, ["2010-02", "2010-04"], 60.0
+        ),
+        (
+            ["2010-01-01", "2010-12-01"],
+            2, 12,
+            [
+                "2010-02", "2010-03", "2010-04",
+                "2010-05", "2010-06", "2010-07",
+                "2010-08", "2010-09", "2010-10",
+                "2010-11",
+            ],
+            16.67
+        ),
+    ],
+)
+def test_time_series_coverage(
+    dates, observed, expected, missing, rate
+):
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime(dates)
+    })
+
+    result = calculate_time_series_coverage(df)
+
+    assert result["observed_months"] == observed
+    assert result["expected_months"] == expected
+    assert result["missing_months"] == missing
+    assert result["missing_month_count"] == len(missing)
+    assert result["monthly_coverage_rate"] == rate
+
+
+def test_time_series_coverage_date_range():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-03-25",
+            "2010-01-05",
+            "2010-02-15",
+        ])
+    })
+
+    result = calculate_time_series_coverage(df)
+
+    assert result["start_date"] == "2010-01-05"
+    assert result["end_date"] == "2010-03-25"
+
+
+@pytest.mark.parametrize(
+    "dates",
+    [[], [None, None]],
+)
+def test_time_series_coverage_no_valid_dates(dates):
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime(dates)
+    })
+
+    result = calculate_time_series_coverage(df)
+
+    assert result == {
+        "start_date": None,
+        "end_date": None,
+        "observed_months": 0,
+        "expected_months": 0,
+        "missing_month_count": 0,
+        "missing_months": [],
+        "monthly_coverage_rate": 0.0,
+    }
+
+
+def test_time_series_coverage_missing_column():
+    df = pd.DataFrame({
+        "Quantity": [5, 10]
+    })
+
+    with pytest.raises(
+        ValueError,
+        match="Missing required column: InvoiceDate"
+    ):
+        calculate_time_series_coverage(df)
+
+
+def test_time_series_coverage_invalid_date():
+    df = pd.DataFrame({
+        "InvoiceDate": [
+            "2010-01-01",
+            "invalid_date",
+        ]
+    })
+
+    with pytest.raises(ValueError):
+        calculate_time_series_coverage(df)
+
+
+def test_time_series_coverage_no_mutation():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-03-01",
+            "2010-01-01",
+            None,
+        ])
+    })
+
+    original_df = df.copy(deep=True)
+
+    calculate_time_series_coverage(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+
+def test_time_series_coverage_json():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            "2010-03-01",
+        ])
+    })
+
+    result = calculate_time_series_coverage(df)
+
+    restored = json.loads(
+        json.dumps(result, allow_nan=False)
+    )
+
+    assert restored == result
+
+
+def test_time_series_coverage_consistency():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            "2010-03-01",
+            "2010-05-01",
+        ])
+    })
+
+    result = calculate_time_series_coverage(df)
+
+    assert result["expected_months"] == (
+        result["observed_months"]
+        + result["missing_month_count"]
+    )
+
+    assert result["missing_months"] == (
+        detect_missing_months(df)
+    )
+
+    assert 0 <= result["monthly_coverage_rate"] <= 100
+
+@pytest.fixture
+def time_series_sales_data():
+    return pd.DataFrame({
+        "Invoice": [
+            "INV001", "INV002", "INV003"
+        ],
+        "Customer ID": [101, 102, 103],
+        "StockCode": ["A01", "B02", "C03"],
+        "Description": [
+            "Kalem", "Defter", "Silgi"
+        ],
+        "Quantity": [5, 10, 15],
+        "Price": [10.0, 20.0, 30.0],
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-05",
+            "2010-03-15",
+            "2010-04-20",
+        ]),
+    })
+
+
+def test_sales_summary_time_series_coverage(
+    time_series_sales_data
+):
+    summary = generate_sales_summary(
+        time_series_sales_data
+    )
+
+    assert summary["time_series_coverage"] == {
+        "start_date": "2010-01-05",
+        "end_date": "2010-04-20",
+        "observed_months": 3,
+        "expected_months": 4,
+        "missing_month_count": 1,
+        "missing_months": ["2010-02"],
+        "monthly_coverage_rate": 75.0,
+    }
+
+
+def test_sales_summary_time_series_coverage_json(
+    time_series_sales_data
+):
+    summary = generate_sales_summary(
+        time_series_sales_data
+    )
+
+    restored = json.loads(
+        json.dumps(summary, allow_nan=False)
+    )
+
+    assert restored["time_series_coverage"] == (
+        summary["time_series_coverage"]
+    )
+
+
+def test_sales_summary_time_series_coverage_empty(
+    time_series_sales_data
+):
+    df = time_series_sales_data.iloc[0:0].copy()
+
+    summary = generate_sales_summary(df)
+
+    assert summary["time_series_coverage"] == {
+        "start_date": None,
+        "end_date": None,
+        "observed_months": 0,
+        "expected_months": 0,
+        "missing_month_count": 0,
+        "missing_months": [],
+        "monthly_coverage_rate": 0.0,
+    }
+
+
+def test_sales_summary_time_series_coverage_consistency(
+    time_series_sales_data
+):
+    summary = generate_sales_summary(
+        time_series_sales_data
+    )
+
+    coverage = summary["time_series_coverage"]
+
+    assert coverage == calculate_time_series_coverage(
+        time_series_sales_data
+    )
+
+    assert coverage["observed_months"] == len(
+        summary["monthly_revenue"]
+    )
+
+    assert coverage["observed_months"] == len(
+        summary["monthly_orders"]
+    )
+
+    assert coverage["observed_months"] == len(
+        summary["monthly_units_sold"]
+    )
+
+
+def test_sales_summary_growth_with_missing_month(
+    time_series_sales_data
+):
+    summary = generate_sales_summary(
+        time_series_sales_data
+    )
+
+    growth = summary["monthly_revenue_growth"]
+
+    assert growth == [
+        {
+            "Month": "2010-01",
+            "GrowthRate": None,
+        },
+        {
+            "Month": "2010-03",
+            "GrowthRate": None,
+        },
+        {
+            "Month": "2010-04",
+            "GrowthRate": 125.0,
+        },
+    ]
+
+
+def test_sales_summary_time_series_no_mutation(
+    time_series_sales_data
+):
+    original_df = time_series_sales_data.copy(
+        deep=True
+    )
+
+    generate_sales_summary(time_series_sales_data)
+
+    pd.testing.assert_frame_equal(
+        time_series_sales_data,
+        original_df
+    )
+
+@pytest.mark.parametrize(
+    "dates, expected",
+    [
+        (
+            ["2010-01-01", "2010-03-31"],
+            []
+        ),
+        (
+            ["2010-01-05", "2010-03-31"],
+            ["2010-01"]
+        ),
+        (
+            ["2010-01-01", "2010-03-15"],
+            ["2010-03"]
+        ),
+        (
+            ["2010-01-05", "2010-03-15"],
+            ["2010-01", "2010-03"]
+        ),
+        (
+            ["2010-01-05", "2010-01-15"],
+            ["2010-01"]
+        ),
+        (
+            ["2010-01-01", "2010-01-31"],
+            []
+        ),
+        (
+            ["2010-01-01"],
+            ["2010-01"]
+        ),
+        (
+            ["2010-01-31"],
+            ["2010-01"]
+        ),
+        (
+            ["2009-12-01", "2010-12-09"],
+            ["2010-12"]
+        ),
+        (
+            ["2010-03-15", "2010-01-05"],
+            ["2010-01", "2010-03"]
+        ),
+        (
+            ["2010-01-01", None, "2010-03-15"],
+            ["2010-03"]
+        ),
+        (
+            ["2012-02-01", "2012-02-29"],
+            []
+        ),
+        (
+            ["2010-02-01", "2010-02-28"],
+            []
+        ),
+        (
+            ["2012-02-01", "2012-02-28"],
+            ["2012-02"]
+        ),
+    ],
+)
+def test_detect_partial_boundary_months(
+    dates, expected
+):
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime(dates)
+    })
+
+    result = detect_partial_boundary_months(df)
+
+    assert result == expected
+    assert isinstance(result, list)
+
+
+@pytest.mark.parametrize(
+    "dates",
+    [[], [None, None]],
+)
+def test_partial_boundary_months_no_valid_dates(
+    dates
+):
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime(dates)
+    })
+
+    assert detect_partial_boundary_months(df) == []
+
+
+def test_partial_boundary_months_missing_column():
+    df = pd.DataFrame({
+        "Quantity": [5, 10]
+    })
+
+    with pytest.raises(
+        ValueError,
+        match="Missing required column: InvoiceDate"
+    ):
+        detect_partial_boundary_months(df)
+
+
+def test_partial_boundary_months_invalid_date():
+    df = pd.DataFrame({
+        "InvoiceDate": [
+            "2010-01-01",
+            "invalid_date",
+        ]
+    })
+
+    with pytest.raises(ValueError):
+        detect_partial_boundary_months(df)
+
+
+def test_partial_boundary_months_no_mutation():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-03-15",
+            "2010-01-05",
+            None,
+        ])
+    })
+
+    original_df = df.copy(deep=True)
+
+    detect_partial_boundary_months(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+
+
+def test_partial_boundary_months_json():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-05",
+            "2010-03-15",
+        ])
+    })
+
+    result = detect_partial_boundary_months(df)
+
+    restored = json.loads(
+        json.dumps(result, allow_nan=False)
+    )
+
+    assert restored == ["2010-01", "2010-03"]

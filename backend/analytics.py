@@ -1,5 +1,97 @@
 import pandas as pd
 
+NON_PRODUCT_CODES = frozenset({
+    "POST",
+    "DOT",
+    "M",
+    "BANK CHARGES",
+    "D",
+    "C2",
+})
+
+def filter_product_records(
+    df: pd.DataFrame
+) -> pd.DataFrame:
+    """
+    Urun disi islem kodlarini filtreler.
+    Orijinal DataFrame'i degistirmez.
+    """
+
+    if "StockCode" not in df.columns:
+        raise ValueError(
+            "Missing required column: StockCode"
+        )
+
+    normalized_codes = (
+        df["StockCode"]
+        .astype("string")
+        .str.strip()
+        .str.upper()
+    )
+
+    product_mask = (
+        normalized_codes.notna()
+        & normalized_codes.ne("")
+        & ~normalized_codes.isin(NON_PRODUCT_CODES)
+    )
+
+    return df.loc[product_mask].copy()
+
+
+def get_product_descriptions(
+    df: pd.DataFrame
+) -> pd.DataFrame:
+    """
+    Her urun kodu icin temsil edici bir
+    urun aciklamasi belirler.
+    """
+
+    required_columns = ["StockCode", "Description"]
+
+    for column in required_columns:
+        if column not in df.columns:
+            raise ValueError(
+                f"Missing required column: {column}"
+            )
+
+    descriptions = df[
+        ["StockCode", "Description"]
+    ].copy()
+
+    descriptions["Description"] = (
+        descriptions["Description"]
+        .astype("string")
+        .str.strip()
+    )
+
+    descriptions["Description"] = (
+        descriptions["Description"]
+        .replace("", pd.NA)
+    )
+
+    product_descriptions = (
+        descriptions
+        .groupby("StockCode", as_index=False)
+        ["Description"]
+        .first()
+    )
+
+    return product_descriptions
+
+
+def dataframe_to_records(df: pd.DataFrame) -> list[dict]:
+    """
+    DataFrame'i JSON uyumlu kayit listesine donusturur.
+    Eksik degerleri None olarak temsil eder.
+    Orijinal DataFrame'i degistirmez.
+    """
+
+    records_df = df.astype(object).where(
+        pd.notna(df),
+        None
+    )
+
+    return records_df.to_dict(orient="records")
 
 def calculate_total_revenue(df: pd.DataFrame) -> float:
     """
@@ -76,18 +168,38 @@ def get_top_selling_products(
         if column not in df.columns:
             raise ValueError(f"Eksik sutun: {column}")
 
-    if top_n <= 0:
+    if (
+        not isinstance(top_n, int)
+        or isinstance(top_n, bool)
+        or top_n <= 0
+    ):
         raise ValueError("top_n pozitif bir sayi olmalidir.")
+    
+    product_df = filter_product_records(df)
 
-    top_products = (
-        df.groupby(["StockCode", "Description"], dropna=False)["Quantity"]
-        .sum()
-        .reset_index()
-        .sort_values(by="Quantity", ascending=False)
-        .head(top_n)
+    product_descriptions = get_product_descriptions(
+        product_df
     )
 
-    return top_products
+    top_products = (
+        product_df
+        .groupby("StockCode", as_index=False)["Quantity"]
+        .sum()
+        .sort_values(by="Quantity", ascending=False)
+        .head(top_n)
+        .reset_index(drop=True)
+    )
+
+    top_products = top_products.merge(
+        product_descriptions,
+        on="StockCode",
+        how="left"
+    )
+
+    return top_products[
+        ["StockCode", "Description", "Quantity"]
+    ]
+
 
 
 def get_top_revenue_products(
@@ -120,27 +232,39 @@ def get_top_revenue_products(
             "top_n pozitif bir tam sayi olmalidir."
         )
 
-    revenue_df = df.copy()
+    revenue_df = filter_product_records(df)
+
+    product_descriptions = get_product_descriptions(
+        revenue_df
+    )
 
     revenue_df["Revenue"] = (
         revenue_df["Quantity"] * revenue_df["Price"]
     )
 
     top_products = (
-        revenue_df.groupby(
-            ["StockCode", "Description"],
-            as_index=False
-        )["Revenue"]
+        revenue_df
+        .groupby("StockCode", as_index=False)["Revenue"]
         .sum()
-        .sort_values(
-            by="Revenue",
-            ascending=False
-        )
+        .sort_values(by="Revenue", ascending=False)
         .head(top_n)
         .reset_index(drop=True)
     )
 
-    return top_products
+    top_products["Revenue"] = (
+        top_products["Revenue"].round(2)
+    )
+
+    top_products = top_products.merge(
+        product_descriptions,
+        on="StockCode",
+        how="left"
+    )
+
+    return top_products[
+        ["StockCode", "Description", "Revenue"]
+    ]
+
 
 
 def generate_sales_summary(df: pd.DataFrame) -> dict:
@@ -195,20 +319,21 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
     monthly_revenue_growth["Month"] = (
         monthly_revenue_growth["Month"].astype(str)
     )
-    monthly_revenue_growth["GrowthRate"] = (
-        monthly_revenue_growth["GrowthRate"]
-        .astype(object)
-        .where(
-            pd.notna(monthly_revenue_growth["GrowthRate"]),
-            None
-        )
-    )
 
+    customer_data_coverage = (
+        calculate_customer_data_coverage(df)
+    )
+    customer_revenue_coverage = (
+        calculate_customer_revenue_coverage(df)
+    )
+    
+    time_series_coverage = calculate_time_series_coverage(df)
+    
     summary = {
         "total_revenue": round(float(total_revenue), 2),
         "average_order_value": round(float(average_order_value), 2),
         "total_orders": int(total_orders),
-        "top_revenue_products": top_revenue_products.to_dict(orient="records"),
+        "top_revenue_products": dataframe_to_records(top_revenue_products),
         "total_units_sold": total_units_sold,
         "average_items_per_order": average_items_per_order,
         "total_customers": total_customers,
@@ -216,19 +341,21 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
         "repeat_customers": repeat_customers,
         "repeat_customer_rate": repeat_customer_rate,
         "average_revenue_per_customer": average_revenue_per_customer,
-        "top_revenue_customers": top_revenue_customers.to_dict(orient="records"),
+        "top_revenue_customers": dataframe_to_records(top_revenue_customers),
         "top_customer_revenue_share": top_customer_revenue_share,
         "average_units_per_customer": average_units_per_customer,
         "single_purchase_customers": single_purchase_customers,
         "single_purchase_customer_rate": single_purchase_customer_rate,
-        "daily_revenue": daily_revenue.to_dict(orient="records"), 
-        "monthly_revenue": monthly_revenue.to_dict(orient="records"),
-        "monthly_orders": monthly_orders.to_dict(orient="records"),
-        "daily_orders": daily_orders.to_dict(orient="records"),
-        "monthly_aov": monthly_aov.to_dict(orient="records"),
-        "monthly_units_sold": monthly_units_sold.to_dict(orient="records"),
-        "monthly_revenue_growth": monthly_revenue_growth.to_dict(orient="records"),
-
+        "daily_revenue": dataframe_to_records(daily_revenue), 
+        "monthly_revenue": dataframe_to_records(monthly_revenue),
+        "monthly_orders": dataframe_to_records(monthly_orders),
+        "daily_orders": dataframe_to_records(daily_orders),
+        "monthly_aov": dataframe_to_records(monthly_aov),
+        "monthly_units_sold": dataframe_to_records(monthly_units_sold),
+        "monthly_revenue_growth": dataframe_to_records(monthly_revenue_growth),
+        "customer_data_coverage": customer_data_coverage,
+        "customer_revenue_coverage": customer_revenue_coverage,
+        "time_series_coverage": time_series_coverage,
     }
 
     return summary
@@ -354,7 +481,9 @@ def calculate_average_revenue_per_customer(
 
 def get_top_revenue_customers(
     df: pd.DataFrame,
-    top_n: int = 10
+    top_n: int = 10,
+    *,
+    round_result: bool=True
 ) -> pd.DataFrame:
     """
     En yuksek satis geliri saglayan
@@ -366,7 +495,11 @@ def get_top_revenue_customers(
         if column not in df.columns:
             raise ValueError(f"Missing required column: {column}")
 
-    if top_n <= 0:
+    if (
+        not isinstance(top_n, int)
+        or isinstance(top_n, bool)
+        or top_n <= 0
+    ):
         raise ValueError("top_n must be greater than 0")
 
     known_customers_df = df.dropna(
@@ -387,24 +520,27 @@ def get_top_revenue_customers(
         .reset_index(drop=True)
     )
 
-    customer_revenue["Revenue"] = (
-        customer_revenue["Revenue"].round(2)
-    )
+    if round_result:
+        customer_revenue["Revenue"] = (
+            customer_revenue["Revenue"].round(2)
+        )
 
     return customer_revenue
+
 
 def calculate_top_customer_revenue_share(
     df: pd.DataFrame,
     top_n: int = 10
 ) -> float:
     """
-    En yuksek gelir getiren N musterinin
-    toplam satis geliri icindeki yuzdesel
-    payini hesaplar.
+    En yuksek gelir getiren musterilerin
+    toplam gelir icindeki yuzdelik payini hesaplar.
     """
+
     top_customers = get_top_revenue_customers(
         df,
-        top_n=top_n
+        top_n=top_n,
+        round_result=False
     )
 
     total_revenue = calculate_total_revenue(df)
@@ -412,13 +548,16 @@ def calculate_top_customer_revenue_share(
     if total_revenue == 0:
         return 0.0
 
-    top_customer_revenue = top_customers["Revenue"].sum()
+    top_customer_revenue = (
+        top_customers["Revenue"].sum()
+    )
 
     revenue_share = (
         top_customer_revenue / total_revenue
     ) * 100
 
     return round(float(revenue_share), 2)
+
 
 def calculate_average_units_per_customer(
     df: pd.DataFrame
@@ -529,7 +668,9 @@ def calculate_daily_revenue(
     return daily_revenue
 
 def calculate_monthly_revenue(
-    df: pd.DataFrame
+    df: pd.DataFrame,
+    *,
+    round_result: bool = True
 ) -> pd.DataFrame:
     """
     Aylik toplam satis gelirlerini hesaplar.
@@ -563,9 +704,12 @@ def calculate_monthly_revenue(
         .reset_index(drop=True)
     )
 
-    monthly_revenue["Revenue"] = (
-        monthly_revenue["Revenue"].round(2)
-    )
+    if round_result:
+        monthly_revenue["Revenue"] = (
+            monthly_revenue["Revenue"].round(2)
+        )
+
+    return monthly_revenue
 
     return monthly_revenue
 
@@ -642,7 +786,10 @@ def calculate_monthly_average_order_value(
 ) -> pd.DataFrame:
     """Aylik ortalama siparis degerlerini hesaplar."""
 
-    monthly_revenue = calculate_monthly_revenue(df)
+    monthly_revenue = calculate_monthly_revenue(
+        df,
+        round_result=False
+    )
 
     monthly_orders = calculate_monthly_orders(df)
 
@@ -695,7 +842,10 @@ def calculate_monthly_revenue_growth(
 ) -> pd.DataFrame:
     """Aydan aya gelir degisim oranini hesaplar."""
 
-    monthly_growth = calculate_monthly_revenue(df)
+    monthly_growth = calculate_monthly_revenue(
+        df,
+        round_result=False
+    )
 
     previous_revenue = monthly_growth["Revenue"].shift(1)
 
@@ -714,3 +864,200 @@ def calculate_monthly_revenue_growth(
     ).where(consecutive_month).round(2)
 
     return monthly_growth[["Month", "GrowthRate"]]
+
+def calculate_customer_data_coverage(
+    df: pd.DataFrame
+) -> float:
+    """
+    Musteri numarasi bulunan kayitlarin
+    toplam kayitlar icindeki yuzdesini hesaplar.
+    """
+
+    if "Customer ID" not in df.columns:
+        raise ValueError(
+            "Missing required column: Customer ID"
+        )
+
+    total_rows = len(df)
+
+    if total_rows == 0:
+        return 0.0
+
+    known_customer_rows = (
+        df["Customer ID"].notna().sum()
+    )
+
+    coverage_rate = (
+        known_customer_rows / total_rows
+    ) * 100
+
+    return round(float(coverage_rate), 2)
+
+def calculate_customer_revenue_coverage(
+    df: pd.DataFrame
+) -> float:
+    """
+    Musteri numarasi bulunan kayitlarin
+    toplam gelir icindeki yuzdesini hesaplar.
+    """
+
+    required_columns = [
+        "Customer ID",
+        "Quantity",
+        "Price"
+    ]
+
+    for column in required_columns:
+        if column not in df.columns:
+            raise ValueError(
+                f"Missing required column: {column}"
+            )
+
+    total_revenue = calculate_total_revenue(df)
+
+    if total_revenue == 0:
+        return 0.0
+
+    known_customers_df = df.dropna(
+        subset=["Customer ID"]
+    )
+
+    known_customer_revenue = calculate_total_revenue(
+        known_customers_df
+    )
+
+    coverage_rate = (
+        known_customer_revenue / total_revenue
+    ) * 100
+
+    return round(float(coverage_rate), 2)
+
+def detect_missing_months(
+    df: pd.DataFrame
+) -> list[str]:
+    """
+    Veri setinin ilk ve son ayi arasindaki
+    eksik aylari tespit eder.
+    """
+
+    if "InvoiceDate" not in df.columns:
+        raise ValueError(
+            "Missing required column: InvoiceDate"
+        )
+
+    dates = pd.to_datetime(
+        df["InvoiceDate"]
+    ).dropna()
+
+    if dates.empty:
+        return []
+
+    observed_months = pd.PeriodIndex(
+        dates.dt.to_period("M").unique(),
+        freq="M"
+    )
+
+    expected_months = pd.period_range(
+        start=observed_months.min(),
+        end=observed_months.max(),
+        freq="M"
+    )
+
+    missing_months = expected_months.difference(
+        observed_months
+    )
+
+    return missing_months.astype(str).tolist()
+
+def calculate_time_series_coverage(
+    df: pd.DataFrame
+) -> dict:
+    """
+    Veri setinin tarih araligini ve
+    aylik donem kapsama bilgilerini hesaplar.
+    """
+
+    if "InvoiceDate" not in df.columns:
+        raise ValueError(
+            "Missing required column: InvoiceDate"
+        )
+
+    dates = pd.to_datetime(
+        df["InvoiceDate"]
+    ).dropna()
+
+    if dates.empty:
+        return {
+            "start_date": None,
+            "end_date": None,
+            "observed_months": 0,
+            "expected_months": 0,
+            "missing_month_count": 0,
+            "missing_months": [],
+            "monthly_coverage_rate": 0.0,
+        }
+
+    observed_months = int(
+        dates.dt.to_period("M").nunique()
+    )
+
+    missing_months = detect_missing_months(df)
+
+    missing_month_count = len(missing_months)
+
+    expected_months = (
+        observed_months + missing_month_count
+    )
+
+    coverage_rate = (
+        observed_months / expected_months
+    ) * 100
+
+    return {
+        "start_date": dates.min().strftime("%Y-%m-%d"),
+        "end_date": dates.max().strftime("%Y-%m-%d"),
+        "observed_months": observed_months,
+        "expected_months": expected_months,
+        "missing_month_count": missing_month_count,
+        "missing_months": missing_months,
+        "monthly_coverage_rate": round(
+            float(coverage_rate), 2
+        ),
+    }
+
+def detect_partial_boundary_months(
+    df: pd.DataFrame
+) -> list[str]:
+    """
+    Gozlemlenen tarih araliginin basinda ve
+    sonunda kismi olabilecek aylari tespit eder.
+    """
+
+    if "InvoiceDate" not in df.columns:
+        raise ValueError(
+            "Missing required column: InvoiceDate"
+        )
+
+    dates = pd.to_datetime(
+        df["InvoiceDate"]
+    ).dropna()
+
+    if dates.empty:
+        return []
+
+    start_date = dates.min()
+    end_date = dates.max()
+
+    partial_months = set()
+
+    if not start_date.is_month_start:
+        partial_months.add(
+            str(start_date.to_period("M"))
+        )
+
+    if not end_date.is_month_end:
+        partial_months.add(
+            str(end_date.to_period("M"))
+        )
+
+    return sorted(partial_months)

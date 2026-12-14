@@ -1,6 +1,7 @@
 import argparse
 from pathlib import Path
 from time import perf_counter
+from backend.data_validation import validate_retail_dataset
 
 import pandas as pd
 
@@ -20,15 +21,15 @@ from backend.data_pipeline import (
     run_cleaning_pipeline,
     generate_cleaning_summary
 )
-from backend.report_generator import (
-    save_quality_report,
-    create_report_metadata
-)
 from backend.data_quality import (
     classify_transactions,
     get_missing_values,
     get_duplicate_count,
     generate_quality_summary
+)
+from backend.report_generator import (
+    save_quality_report,
+    create_report_metadata
 )
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -86,6 +87,20 @@ def main(sample_size=1000):
     print(f"Veri yukleme suresi: {load_duration:.2f} saniye")
     print(f"Yuklenen kayit sayisi: {len(sample_df):,}")
 
+    print("\n--- VERI DOGRULAMA ---")
+
+    validation_start_time = perf_counter()
+
+    sample_df = validate_retail_dataset(sample_df)
+
+    validation_duration = (
+        perf_counter() - validation_start_time
+    )
+
+    print("Veri dogrulama basarili!")
+    print(f"Dogrulanan kayit sayisi: {len(sample_df):,}")
+    print(f"Veri dogrulama suresi: {validation_duration:.2f} saniye")
+    
     raw_df = sample_df.copy()
 
     print(f"Satir sayisi: {sample_df.shape[0]}")
@@ -377,6 +392,52 @@ def main(sample_size=1000):
                 f"{record['Month']}: "
                 f"{growth_rate:+.2f}%"
             )
+    
+    print("\n--- CUSTOMER DATA COVERAGE ---")
+
+    print(
+        f"Customer Data Coverage: "
+        f"{sales_summary['customer_data_coverage']:.2f}%"
+    )
+
+    print(
+        f"Customer Revenue Coverage: "
+        f"{sales_summary['customer_revenue_coverage']:.2f}%"
+    )
+    
+    print("\n--- TIME SERIES COVERAGE ---")
+
+    coverage = sales_summary["time_series_coverage"]
+
+    print(f"Start Date: {coverage['start_date']}")
+    print(f"End Date: {coverage['end_date']}")
+
+    print(
+        f"Observed Months: "
+        f"{coverage['observed_months']}"
+    )
+
+    print(
+        f"Expected Months: "
+        f"{coverage['expected_months']}"
+    )
+
+    print(
+        f"Missing Month Count: "
+        f"{coverage['missing_month_count']}"
+    )
+
+    missing_months_text = (
+        ", ".join(coverage["missing_months"])
+        or "None"
+    )
+
+    print(f"Missing Months: {missing_months_text}")
+
+    print(
+        f"Monthly Coverage Rate: "
+        f"{coverage['monthly_coverage_rate']:.2f}%"
+    )
 
     print("\n--- EN COK SATILAN 10 URUN ---")
     top_products = get_top_selling_products(
