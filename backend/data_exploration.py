@@ -6,7 +6,6 @@ from backend.data_validation import validate_retail_dataset
 import pandas as pd
 
 from backend.analytics import (
-    get_top_selling_products,
     generate_sales_summary
 )
 from backend.data_loader import (
@@ -465,12 +464,14 @@ def main(sample_size=1000):
 
     print(f"Partial Months: {partial_months_text}")
     
-    print("\n--- EN COK SATILAN 10 URUN ---")
-    top_products = get_top_selling_products(
-        cleaned_df,
-        top_n=10
+    top_products = pd.DataFrame(
+        sales_summary["top_selling_products"],
+        columns=[
+            "StockCode",
+            "Description",
+            "Quantity"
+        ]
     )
-
     print(top_products.to_string(index=False))
 
     # En yuksek gelir getiren 10 urun

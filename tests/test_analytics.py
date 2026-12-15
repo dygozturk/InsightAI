@@ -37,7 +37,11 @@ from backend.analytics import (
     calculate_time_series_coverage,
     detect_partial_boundary_months,
     calculate_monthly_growth_reliability,
-    calculate_product_rankings
+    calculate_product_rankings,
+    calculate_customer_metrics,
+    calculate_monthly_metrics,
+    calculate_daily_metrics,
+    calculate_sales_metrics
 )
 
 
@@ -435,6 +439,7 @@ def test_generate_sales_summary_schema():
         "customer_data_coverage",
         "customer_revenue_coverage",
         "time_series_coverage",
+        "top_selling_products",
     }
     
     expected_coverage_keys = {
@@ -485,6 +490,7 @@ def test_generate_sales_summary_schema():
     assert isinstance(summary["customer_revenue_coverage"], float)
     assert isinstance(summary["time_series_coverage"], dict)
     assert set(summary["time_series_coverage"].keys()) == expected_coverage_keys
+    assert isinstance(summary["top_selling_products"],list)
     
 def test_generate_sales_summary_missing_price_column():
 
@@ -6805,4 +6811,2786 @@ def test_product_rankings_revenue_precision():
     assert top_revenue.iloc[0]["StockCode"] == "B02"
     assert top_revenue.iloc[0]["Revenue"] == 10.0
 
+@pytest.mark.parametrize("top_n", [1, 2, 10])
+def test_product_rankings_equal_values(top_n):
+
+    df = pd.DataFrame({
+        "StockCode": ["C03", "A01", "B02"],
+        "Description": ["Silgi", "Kalem", "Defter"],
+        "Quantity": [5, 5, 5],
+        "Price": [10.0, 10.0, 10.0]
+    })
+
+    result = calculate_product_rankings(
+        df, top_n=top_n
+    )
+
+    pd.testing.assert_frame_equal(
+        result["top_selling_products"],
+        get_top_selling_products(df, top_n=top_n)
+    )
+
+    pd.testing.assert_frame_equal(
+        result["top_revenue_products"],
+        get_top_revenue_products(df, top_n=top_n)
+    )
+
+def test_product_rankings_only_non_products():
+
+    df = pd.DataFrame({
+        "StockCode": [
+            "POST", "DOT", "M",
+            "BANK CHARGES", "D", "C2"
+        ],
+        "Description": [
+            "Postage", "Dotcom Postage",
+            "Manual", "Bank Charges",
+            "Discount", "Carriage"
+        ],
+        "Quantity": [1, 2, 3, 4, 5, 6],
+        "Price": [10.0] * 6
+    })
+
+    result = calculate_product_rankings(df)
+
+    assert result["top_selling_products"].empty
+    assert result["top_revenue_products"].empty
+
+    pd.testing.assert_frame_equal(
+        result["top_selling_products"],
+        get_top_selling_products(df)
+    )
+
+    pd.testing.assert_frame_equal(
+        result["top_revenue_products"],
+        get_top_revenue_products(df)
+    )
     
+def test_product_rankings_normalized_exclusions():
+
+    df = pd.DataFrame({
+        "StockCode": [
+            "A01", " post ", "dot",
+            " M ", "", "   ", None
+        ],
+        "Description": [
+            "Kalem", "Postage", "Dotcom",
+            "Manual", "Empty", "Blank", "Missing"
+        ],
+        "Quantity": [5, 100, 100, 100, 100, 100, 100],
+        "Price": [10.0] * 7
+    })
+
+    result = calculate_product_rankings(df)
+
+    assert result[
+        "top_selling_products"
+    ]["StockCode"].tolist() == ["A01"]
+
+    assert result[
+        "top_revenue_products"
+    ]["StockCode"].tolist() == ["A01"]
+
+    assert result[
+        "top_selling_products"
+    ].iloc[0]["Quantity"] == 5
+
+    assert result[
+        "top_revenue_products"
+    ].iloc[0]["Revenue"] == 50.0
+
+@pytest.mark.parametrize(
+    "missing_description",
+    [None, "", "   ", pd.NA]
+)
+def test_product_rankings_missing_description(
+    missing_description
+):
+
+    df = pd.DataFrame({
+        "StockCode": ["A01", "A01", "B02"],
+        "Description": [
+            missing_description,
+            "Kalem",
+            "Defter"
+        ],
+        "Quantity": [5, 3, 2],
+        "Price": [10.0, 10.0, 20.0]
+    })
+
+    result = calculate_product_rankings(df)
+
+    for ranking in result.values():
+
+        product = ranking.loc[
+            ranking["StockCode"] == "A01"
+        ].iloc[0]
+
+        assert product["Description"] == "Kalem"
+
+def test_product_rankings_all_descriptions_missing():
+
+    df = pd.DataFrame({
+        "StockCode": ["A01", "A01"],
+        "Description": [None, ""],
+        "Quantity": [5, 3],
+        "Price": [10.0, 10.0]
+    })
+
+    result = calculate_product_rankings(df)
+
+    selling = result["top_selling_products"]
+    revenue = result["top_revenue_products"]
+
+    assert len(selling) == 1
+    assert len(revenue) == 1
+
+    assert pd.isna(selling.iloc[0]["Description"])
+    assert pd.isna(revenue.iloc[0]["Description"])
+
+    assert selling.iloc[0]["Quantity"] == 8
+    assert revenue.iloc[0]["Revenue"] == 80.0
+    
+def test_product_rankings_json_serializable():
+
+    df = pd.DataFrame({
+        "StockCode": ["A01", "B02"],
+        "Description": ["Kalem", None],
+        "Quantity": [5, 2],
+        "Price": [10.0, 30.0]
+    })
+
+    result = calculate_product_rankings(df)
+
+    records = {
+        key: dataframe_to_records(value)
+        for key, value in result.items()
+    }
+
+    serialized = json.dumps(
+        records,
+        allow_nan=False
+    )
+
+    restored = json.loads(serialized)
+
+    assert restored == records
+
+    assert restored[
+        "top_selling_products"
+    ][0]["Quantity"] == 5
+
+    assert restored[
+        "top_revenue_products"
+    ][0]["Revenue"] == 60.0
+
+    assert restored[
+        "top_revenue_products"
+    ][0]["Description"] is None
+
+def test_sales_summary_product_rankings_consistency(
+    time_series_sales_data
+):
+    df = time_series_sales_data
+
+    summary = generate_sales_summary(df)
+
+    expected_selling = dataframe_to_records(
+        get_top_selling_products(df)
+    )
+
+    expected_revenue = dataframe_to_records(
+        get_top_revenue_products(df)
+    )
+
+    assert (
+        summary["top_selling_products"]
+        == expected_selling
+    )
+
+    assert (
+        summary["top_revenue_products"]
+        == expected_revenue
+    )            
+
+def test_sales_summary_top_selling_products_schema(
+    time_series_sales_data
+):
+    summary = generate_sales_summary(
+        time_series_sales_data
+    )
+
+    expected_keys = {
+        "StockCode",
+        "Description",
+        "Quantity"
+    }
+
+    records = summary["top_selling_products"]
+
+    assert len(records) > 0
+
+    for record in records:
+        assert set(record.keys()) == expected_keys
+
+        assert isinstance(
+            record["Quantity"], (int, float)
+        )
+
+def test_sales_summary_top_selling_products_values(
+    time_series_sales_data
+):
+    summary = generate_sales_summary(
+        time_series_sales_data
+    )
+
+    products = summary["top_selling_products"]
+
+    assert [
+        record["StockCode"]
+        for record in products
+    ] == ["C03", "B02", "A01"]
+
+    assert [
+        record["Quantity"]
+        for record in products
+    ] == [15, 10, 5]
+
+def test_sales_summary_product_rankings_empty(
+    time_series_sales_data
+):
+    df = time_series_sales_data.iloc[0:0].copy()
+
+    summary = generate_sales_summary(df)
+
+    assert summary["top_selling_products"] == []
+    assert summary["top_revenue_products"] == []
+
+def test_sales_summary_product_rankings_json(
+    time_series_sales_data
+):
+    summary = generate_sales_summary(
+        time_series_sales_data
+    )
+
+    serialized = json.dumps(
+        summary,
+        allow_nan=False
+    )
+
+    restored = json.loads(serialized)
+
+    assert (
+        restored["top_selling_products"]
+        == summary["top_selling_products"]
+    )
+
+    assert (
+        restored["top_revenue_products"]
+        == summary["top_revenue_products"]
+    )
+
+    assert restored == summary
+
+def test_sales_summary_product_preparation_called_once(
+    time_series_sales_data,
+    monkeypatch
+):
+    import backend.analytics as analytics
+
+    original_filter = analytics.filter_product_records
+
+    call_count = 0
+
+    def tracked_filter(df):
+        nonlocal call_count
+
+        call_count += 1
+
+        return original_filter(df)
+
+    monkeypatch.setattr(
+        analytics,
+        "filter_product_records",
+        tracked_filter
+    )
+
+    analytics.generate_sales_summary(
+        time_series_sales_data
+    )
+
+    assert call_count == 1
+
+@pytest.mark.parametrize(
+    "top_n",
+    [1, 2, 10, 100]
+)
+def test_customer_metrics_matches_existing_functions(
+    time_series_sales_data,
+    top_n
+):
+    import backend.analytics as analytics
+
+    df = time_series_sales_data.copy()
+
+    result = calculate_customer_metrics(
+        df,
+        top_n=top_n
+    )
+
+    expected_functions = {
+        "total_customers":
+            analytics.calculate_total_customers,
+
+        "average_orders_per_customer":
+            analytics.calculate_average_orders_per_customer,
+
+        "repeat_customers":
+            analytics.calculate_repeat_customers,
+
+        "repeat_customer_rate":
+            analytics.calculate_repeat_customer_rate,
+
+        "average_revenue_per_customer":
+            analytics.calculate_average_revenue_per_customer,
+
+        "average_units_per_customer":
+            analytics.calculate_average_units_per_customer,
+
+        "single_purchase_customers":
+            analytics.calculate_single_purchase_customers,
+
+        "single_purchase_customer_rate":
+            analytics.calculate_single_purchase_customer_rate,
+
+        "customer_data_coverage":
+            analytics.calculate_customer_data_coverage,
+
+        "customer_revenue_coverage":
+            analytics.calculate_customer_revenue_coverage
+    }
+
+    for key, function in expected_functions.items():
+        assert result[key] == function(df)
+
+    assert result["top_customer_revenue_share"] == (
+        analytics.calculate_top_customer_revenue_share(
+            df,
+            top_n=top_n
+        )
+    )
+
+    pd.testing.assert_frame_equal(
+        result["top_revenue_customers"],
+        analytics.get_top_revenue_customers(
+            df,
+            top_n=top_n
+        )
+    )
+
+def test_customer_metrics_multiple_orders():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 101, 102, None],
+        "Invoice": ["A", "A", "B", "C", "D"],
+        "Quantity": [2, 3, 1, 4, 5],
+        "Price": [50.0] * 5
+    })
+
+    result = calculate_customer_metrics(df)
+
+    assert result["total_customers"] == 2
+    assert result["repeat_customers"] == 1
+    assert result["repeat_customer_rate"] == 50.0
+    assert result["single_purchase_customers"] == 1
+    assert result["single_purchase_customer_rate"] == 50.0
+    assert result["average_orders_per_customer"] == 1.5
+    assert result["average_revenue_per_customer"] == 250.0
+    assert result["average_units_per_customer"] == 5.0
+    assert result["customer_data_coverage"] == 80.0
+    assert result["customer_revenue_coverage"] == 66.67
+    assert result["top_customer_revenue_share"] == 66.67
+
+    assert result["top_revenue_customers"][
+        "Revenue"
+    ].tolist() == [300.0, 200.0]
+
+@pytest.mark.parametrize(
+    "customer_ids",
+    [[], [None, None]]
+)
+def test_customer_metrics_no_known_customers(
+    customer_ids
+):
+    size = len(customer_ids)
+
+    df = pd.DataFrame({
+        "Customer ID": customer_ids,
+        "Invoice": ["INV001"] * size,
+        "Quantity": [2] * size,
+        "Price": [10.0] * size
+    })
+
+    result = calculate_customer_metrics(df)
+
+    for key, value in result.items():
+
+        if key == "top_revenue_customers":
+            assert value.empty
+
+            assert list(value.columns) == [
+                "Customer ID",
+                "Revenue"
+            ]
+        else:
+            assert value == 0
+
+@pytest.mark.parametrize(
+    "missing_column",
+    [
+        "Customer ID",
+        "Invoice",
+        "Quantity",
+        "Price"
+    ]
+)
+def test_customer_metrics_missing_column(
+    time_series_sales_data,
+    missing_column
+):
+    df = time_series_sales_data.drop(
+        columns=[missing_column]
+    )
+
+    with pytest.raises(
+        ValueError,
+        match=missing_column
+    ):
+        calculate_customer_metrics(df)
+
+@pytest.mark.parametrize(
+    "top_n",
+    [0, -1, 1.5, "10", True, None]
+)
+def test_customer_metrics_invalid_top_n(
+    time_series_sales_data,
+    top_n
+):
+    with pytest.raises(
+        ValueError,
+        match="top_n"
+    ):
+        calculate_customer_metrics(
+            time_series_sales_data,
+            top_n=top_n
+        )
+        
+def test_customer_metrics_revenue_precision():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102],
+        "Invoice": ["A", "B"],
+        "Quantity": [1, 1],
+        "Price": [10.004, 20.004]
+    })
+
+    result = calculate_customer_metrics(
+        df,
+        top_n=1
+    )
+
+    assert result["top_customer_revenue_share"] == 66.66
+
+    assert result["top_revenue_customers"][
+        "Revenue"
+    ].tolist() == [20.0]
+    
+def test_customer_metrics_no_mutation(
+    time_series_sales_data
+):
+    df = time_series_sales_data.copy(deep=True)
+
+    original_df = df.copy(deep=True)
+
+    calculate_customer_metrics(df)
+
+    pd.testing.assert_frame_equal(
+        df,
+        original_df
+    )
+
+def test_sales_summary_shared_customer_metrics(
+    time_series_sales_data
+):
+    df = time_series_sales_data.copy()
+
+    expected = calculate_customer_metrics(df)
+
+    summary = generate_sales_summary(df)
+
+    for key, value in expected.items():
+
+        if key == "top_revenue_customers":
+            continue
+
+        assert summary[key] == value
+        
+def test_sales_summary_shared_customer_rankings(
+    time_series_sales_data
+):
+    import backend.analytics as analytics
+
+    df = time_series_sales_data.copy()
+
+    expected = analytics.dataframe_to_records(
+        analytics.get_top_revenue_customers(df)
+    )
+
+    summary = generate_sales_summary(df)
+
+    assert summary["top_revenue_customers"] == expected
+    
+def test_sales_summary_customer_metrics_called_once(
+    time_series_sales_data,
+    monkeypatch
+):
+    import backend.analytics as analytics
+
+    original_function = (
+        analytics.calculate_customer_metrics
+    )
+
+    call_count = 0
+
+    def tracked_function(*args, **kwargs):
+        nonlocal call_count
+
+        call_count += 1
+
+        return original_function(
+            *args,
+            **kwargs
+        )
+
+    monkeypatch.setattr(
+        analytics,
+        "calculate_customer_metrics",
+        tracked_function
+    )
+
+    analytics.generate_sales_summary(
+        time_series_sales_data
+    )
+
+    assert call_count == 1
+    
+def test_sales_summary_no_redundant_customer_calls(
+    time_series_sales_data,
+    monkeypatch
+):
+    import backend.analytics as analytics
+
+    def unexpected_call(*args, **kwargs):
+        pytest.fail(
+            "Redundant customer calculation detected"
+        )
+
+    legacy_functions = [
+        "calculate_total_customers",
+        "calculate_average_orders_per_customer",
+        "calculate_repeat_customers",
+        "calculate_repeat_customer_rate",
+        "calculate_average_revenue_per_customer",
+        "get_top_revenue_customers",
+        "calculate_top_customer_revenue_share",
+        "calculate_average_units_per_customer",
+        "calculate_single_purchase_customers",
+        "calculate_single_purchase_customer_rate",
+        "calculate_customer_data_coverage",
+        "calculate_customer_revenue_coverage"
+    ]
+
+    for function_name in legacy_functions:
+
+        monkeypatch.setattr(
+            analytics,
+            function_name,
+            unexpected_call
+        )
+
+    analytics.generate_sales_summary(
+        time_series_sales_data
+    )
+
+def test_sales_summary_shared_customer_metrics_json(
+    time_series_sales_data
+):
+    summary = generate_sales_summary(
+        time_series_sales_data
+    )
+
+    restored = json.loads(
+        json.dumps(
+            summary,
+            allow_nan=False
+        )
+    )
+
+    assert restored["total_customers"] == 3
+
+    assert restored["repeat_customers"] == 0
+
+    assert restored["single_purchase_customers"] == 3
+
+    assert restored["customer_data_coverage"] == 100.0
+
+    assert restored["customer_revenue_coverage"] == 100.0
+
+    assert len(
+        restored["top_revenue_customers"]
+    ) == 3
+    
+@pytest.mark.parametrize(
+    "metric_name, function_name",
+    [
+        (
+            "monthly_revenue",
+            "calculate_monthly_revenue"
+        ),
+        (
+            "monthly_orders",
+            "calculate_monthly_orders"
+        ),
+        (
+            "monthly_units_sold",
+            "calculate_monthly_units_sold"
+        ),
+        (
+            "monthly_aov",
+            "calculate_monthly_average_order_value"
+        ),
+        (
+            "monthly_revenue_growth",
+            "calculate_monthly_growth_reliability"
+        )
+    ]
+)
+def test_monthly_metrics_consistency(
+    time_series_sales_data,
+    metric_name,
+    function_name
+):
+    import backend.analytics as analytics
+
+    df = time_series_sales_data.copy()
+
+    result = calculate_monthly_metrics(df)
+
+    expected = getattr(
+        analytics,
+        function_name
+    )(df)
+
+    pd.testing.assert_frame_equal(
+        result[metric_name],
+        expected
+    )
+
+@pytest.mark.parametrize(
+    "missing_column",
+    [
+        "InvoiceDate",
+        "Invoice",
+        "Quantity",
+        "Price"
+    ]
+)
+def test_monthly_metrics_missing_column(
+    time_series_sales_data,
+    missing_column
+):
+    df = time_series_sales_data.drop(
+        columns=[missing_column]
+    )
+
+    with pytest.raises(
+        ValueError,
+        match=missing_column
+    ):
+        calculate_monthly_metrics(df)
+
+def test_monthly_metrics_empty(
+    time_series_sales_data
+):
+    df = time_series_sales_data.iloc[0:0].copy()
+
+    result = calculate_monthly_metrics(df)
+
+    expected_columns = {
+        "monthly_revenue": ["Month", "Revenue"],
+        "monthly_orders": ["Month", "Orders"],
+        "monthly_units_sold": ["Month", "Units"],
+        "monthly_aov": ["Month", "AOV"],
+        "monthly_revenue_growth": [
+            "Month",
+            "GrowthRate",
+            "GrowthStatus",
+            "IsComparable"
+        ]
+    }
+
+    assert set(result.keys()) == set(
+        expected_columns.keys()
+    )
+
+    for key, columns in expected_columns.items():
+
+        assert result[key].empty
+
+        assert result[key].columns.tolist() == columns
+
+def test_monthly_metrics_invalid_date(
+    time_series_sales_data
+):
+    df = time_series_sales_data.copy()
+
+    df["InvoiceDate"] = [
+        "2010-01-05",
+        "invalid-date",
+        "2010-04-20"
+    ]
+
+    with pytest.raises(ValueError):
+        calculate_monthly_metrics(df)
+
+def test_monthly_metrics_all_dates_missing(
+    time_series_sales_data
+):
+    df = time_series_sales_data.copy()
+
+    df["InvoiceDate"] = pd.NaT
+
+    result = calculate_monthly_metrics(df)
+
+    for value in result.values():
+        assert value.empty
+
+def test_monthly_metrics_growth_precision():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            "2010-02-28"
+        ]),
+        "Invoice": ["A", "B"],
+        "Quantity": [1, 1],
+        "Price": [10.004, 20.004]
+    })
+
+    result = calculate_monthly_metrics(df)
+
+    assert result["monthly_revenue"][
+        "Revenue"
+    ].tolist() == [10.0, 20.0]
+
+    growth = result["monthly_revenue_growth"]
+
+    assert growth.iloc[1]["GrowthRate"] == 99.96
+
+    assert growth.iloc[1]["GrowthStatus"] == (
+        "comparable"
+    )
+
+def test_monthly_metrics_zero_previous_revenue():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            "2010-02-28"
+        ]),
+        "Invoice": ["A", "B"],
+        "Quantity": [1, 1],
+        "Price": [0.0, 100.0]
+    })
+
+    result = calculate_monthly_metrics(df)
+
+    growth = result["monthly_revenue_growth"]
+
+    assert pd.isna(
+        growth.iloc[1]["GrowthRate"]
+    )
+
+    assert growth.iloc[1]["GrowthStatus"] == (
+        "zero_previous_revenue"
+    )
+
+    assert not growth.iloc[1]["IsComparable"]
+
+def test_monthly_metrics_no_mutation(
+    time_series_sales_data
+):
+    df = time_series_sales_data.copy(deep=True)
+
+    original_df = df.copy(deep=True)
+
+    calculate_monthly_metrics(df)
+
+    pd.testing.assert_frame_equal(
+        df,
+        original_df
+    )
+
+def test_monthly_metrics_missing_month():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            "2010-03-31"
+        ]),
+        "Invoice": ["A", "B"],
+        "Quantity": [10, 20],
+        "Price": [10.0, 10.0]
+    })
+
+    result = calculate_monthly_metrics(df)
+
+    growth = result["monthly_revenue_growth"]
+
+    assert growth["Month"].astype(str).tolist() == [
+        "2010-01", "2010-03"
+    ]
+
+    assert growth["GrowthRate"].isna().all()
+
+    assert growth.iloc[1]["GrowthStatus"] == (
+        "missing_previous_month"
+    )
+
+    assert not growth.iloc[1]["IsComparable"]
+
+@pytest.mark.parametrize(
+    "dates, expected_status, expected_comparable",
+    [
+        (
+            ["2010-01-01", "2010-02-28"],
+            "comparable",
+            True
+        ),
+        (
+            ["2010-01-05", "2010-02-28"],
+            "partial_period",
+            False
+        ),
+        (
+            ["2010-01-01", "2010-02-15"],
+            "partial_period",
+            False
+        ),
+        (
+            ["2010-01-05", "2010-02-15"],
+            "partial_period",
+            False
+        )
+    ]
+)
+def test_monthly_metrics_partial_period(
+    dates,
+    expected_status,
+    expected_comparable
+):
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime(dates),
+        "Invoice": ["A", "B"],
+        "Quantity": [10, 20],
+        "Price": [10.0, 10.0]
+    })
+
+    result = calculate_monthly_metrics(df)
+
+    growth = result["monthly_revenue_growth"]
+
+    assert growth.iloc[1]["GrowthRate"] == 100.0
+
+    assert growth.iloc[1]["GrowthStatus"] == (
+        expected_status
+    )
+
+    assert bool(
+        growth.iloc[1]["IsComparable"]
+    ) == expected_comparable
+
+def test_monthly_metrics_year_transition():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2010-01-31"
+        ]),
+        "Invoice": ["A", "B"],
+        "Quantity": [10, 15],
+        "Price": [10.0, 10.0]
+    })
+
+    result = calculate_monthly_metrics(df)
+
+    growth = result["monthly_revenue_growth"]
+
+    assert growth["Month"].astype(str).tolist() == [
+        "2009-12", "2010-01"
+    ]
+
+    assert growth.iloc[1]["GrowthRate"] == 50.0
+
+    assert growth.iloc[1]["GrowthStatus"] == (
+        "comparable"
+    )
+
+    assert growth.iloc[1]["IsComparable"]    
+    
+def test_monthly_metrics_unsorted_dates(
+    time_series_sales_data
+):
+
+    df = time_series_sales_data.copy()
+
+    shuffled_df = df.iloc[::-1].reset_index(
+        drop=True
+    )
+
+    expected = calculate_monthly_metrics(df)
+
+    result = calculate_monthly_metrics(
+        shuffled_df
+    )
+
+    for key in expected:
+
+        pd.testing.assert_frame_equal(
+            result[key],
+            expected[key]
+        )
+
+def test_monthly_metrics_missing_dates():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            None,
+            "2010-02-28"
+        ]),
+        "Invoice": ["A", "B", "C"],
+        "Quantity": [10, 100, 20],
+        "Price": [10.0, 10.0, 10.0]
+    })
+
+    result = calculate_monthly_metrics(df)
+
+    assert result["monthly_revenue"][
+        "Revenue"
+    ].tolist() == [100.0, 200.0]
+
+    assert result["monthly_orders"][
+        "Orders"
+    ].tolist() == [1, 1]
+
+    assert result["monthly_units_sold"][
+        "Units"
+    ].tolist() == [10, 20]
+
+    assert result["monthly_aov"][
+        "AOV"
+    ].tolist() == [100.0, 200.0]
+    
+def test_monthly_metrics_unique_orders():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            "2010-01-01",
+            "2010-01-31"
+        ]),
+        "Invoice": ["A", "A", "B"],
+        "Quantity": [2, 3, 5],
+        "Price": [10.0, 10.0, 20.0]
+    })
+
+    result = calculate_monthly_metrics(df)
+
+    assert result["monthly_revenue"].iloc[0][
+        "Revenue"
+    ] == 150.0
+
+    assert result["monthly_orders"].iloc[0][
+        "Orders"
+    ] == 2
+
+    assert result["monthly_units_sold"].iloc[0][
+        "Units"
+    ] == 10
+
+    assert result["monthly_aov"].iloc[0][
+        "AOV"
+    ] == 75.0
+
+def test_monthly_metrics_aov_precision():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            "2010-01-31"
+        ]),
+        "Invoice": ["A", "B"],
+        "Quantity": [1, 1],
+        "Price": [0.0055, 0.0055]
+    })
+
+    result = calculate_monthly_metrics(df)
+
+    assert result["monthly_revenue"].iloc[0][
+        "Revenue"
+    ] == 0.01
+
+    assert result["monthly_aov"].iloc[0][
+        "AOV"
+    ] == 0.01
+    
+def test_monthly_metrics_zero_orders():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            "2010-01-31"
+        ]),
+        "Invoice": [None, None],
+        "Quantity": [5, 10],
+        "Price": [10.0, 10.0]
+    })
+
+    result = calculate_monthly_metrics(df)
+
+    assert result["monthly_orders"].iloc[0][
+        "Orders"
+    ] == 0
+
+    assert result["monthly_revenue"].iloc[0][
+        "Revenue"
+    ] == 150.0
+
+    assert result["monthly_aov"].iloc[0][
+        "AOV"
+    ] == 0.0
+
+@pytest.mark.parametrize(
+    "metric_name, function_name",
+    [
+        (
+            "monthly_revenue",
+            "calculate_monthly_revenue"
+        ),
+        (
+            "monthly_orders",
+            "calculate_monthly_orders"
+        ),
+        (
+            "monthly_units_sold",
+            "calculate_monthly_units_sold"
+        ),
+        (
+            "monthly_aov",
+            "calculate_monthly_average_order_value"
+        ),
+        (
+            "monthly_revenue_growth",
+            "calculate_monthly_growth_reliability"
+        )
+    ]
+)
+def test_sales_summary_shared_monthly_metrics(
+    time_series_sales_data,
+    metric_name,
+    function_name
+):
+    import backend.analytics as analytics
+
+    df = time_series_sales_data.copy()
+
+    expected = getattr(
+        analytics,
+        function_name
+    )(df)
+
+    expected["Month"] = (
+        expected["Month"].astype(str)
+    )
+
+    summary = generate_sales_summary(df)
+
+    assert summary[metric_name] == (
+        analytics.dataframe_to_records(expected)
+    )
+
+def test_sales_summary_monthly_metrics_called_once(
+    time_series_sales_data,
+    monkeypatch
+):
+    import backend.analytics as analytics
+
+    original_function = (
+        analytics.calculate_monthly_metrics
+    )
+
+    call_count = 0
+
+    def tracked_function(*args, **kwargs):
+
+        nonlocal call_count
+
+        call_count += 1
+
+        return original_function(
+            *args,
+            **kwargs
+        )
+
+    monkeypatch.setattr(
+        analytics,
+        "calculate_monthly_metrics",
+        tracked_function
+    )
+
+    analytics.generate_sales_summary(
+        time_series_sales_data
+    )
+
+    assert call_count == 1
+
+def test_sales_summary_no_redundant_monthly_calls(
+    time_series_sales_data,
+    monkeypatch
+):
+    import backend.analytics as analytics
+
+    def unexpected_call(*args, **kwargs):
+
+        pytest.fail(
+            "Redundant monthly calculation detected"
+        )
+
+    legacy_functions = [
+        "calculate_monthly_revenue",
+        "calculate_monthly_orders",
+        "calculate_monthly_units_sold",
+        "calculate_monthly_average_order_value",
+        "calculate_monthly_revenue_growth",
+        "calculate_monthly_growth_reliability"
+    ]
+
+    for function_name in legacy_functions:
+
+        monkeypatch.setattr(
+            analytics,
+            function_name,
+            unexpected_call
+        )
+
+    analytics.generate_sales_summary(
+        time_series_sales_data
+    )
+
+def test_sales_summary_shared_monthly_metrics_json(
+    time_series_sales_data
+):
+    summary = generate_sales_summary(
+        time_series_sales_data
+    )
+
+    restored = json.loads(
+        json.dumps(
+            summary,
+            allow_nan=False
+        )
+    )
+
+    monthly_keys = [
+        "monthly_revenue",
+        "monthly_orders",
+        "monthly_units_sold",
+        "monthly_aov",
+        "monthly_revenue_growth"
+    ]
+
+    for key in monthly_keys:
+
+        assert isinstance(
+            restored[key],
+            list
+        )
+
+        for record in restored[key]:
+
+            assert isinstance(
+                record["Month"],
+                str
+            )
+
+    assert restored["monthly_revenue_growth"][0][
+        "GrowthRate"
+    ] is None
+
+def test_sales_summary_shared_monthly_metrics_empty(
+    time_series_sales_data
+):
+    df = time_series_sales_data.iloc[0:0].copy()
+
+    summary = generate_sales_summary(df)
+
+    monthly_keys = [
+        "monthly_revenue",
+        "monthly_orders",
+        "monthly_units_sold",
+        "monthly_aov",
+        "monthly_revenue_growth"
+    ]
+
+    for key in monthly_keys:
+
+        assert summary[key] == []
+    
+def test_sales_summary_daily_metrics_preserved(
+    time_series_sales_data
+):
+    import backend.analytics as analytics
+
+    df = time_series_sales_data.copy()
+
+    expected_revenue = (
+        analytics.calculate_daily_revenue(df)
+    )
+
+    expected_orders = (
+        analytics.calculate_daily_orders(df)
+    )
+
+    expected_revenue["Date"] = (
+        expected_revenue["Date"]
+        .dt.strftime("%Y-%m-%d")
+    )
+
+    expected_orders["Date"] = (
+        expected_orders["Date"]
+        .dt.strftime("%Y-%m-%d")
+    )
+
+    summary = generate_sales_summary(df)
+
+    assert summary["daily_revenue"] == (
+        analytics.dataframe_to_records(
+            expected_revenue
+        )
+    )
+
+    assert summary["daily_orders"] == (
+        analytics.dataframe_to_records(
+            expected_orders
+        )
+    )
+
+def test_monthly_metrics_precomputed_partial_months(
+    time_series_sales_data
+):
+    import backend.analytics as analytics
+
+    df = time_series_sales_data.copy()
+
+    partial_months = (
+        analytics.detect_partial_boundary_months(df)
+    )
+
+    expected = calculate_monthly_metrics(df)
+
+    result = calculate_monthly_metrics(
+        df,
+        partial_months=partial_months
+    )
+
+    for key in expected:
+
+        pd.testing.assert_frame_equal(
+            result[key],
+            expected[key]
+        )
+
+@pytest.mark.parametrize(
+    "partial_months",
+    [
+        [],
+        ["2010-01", "2010-04"]
+    ]
+)
+def test_monthly_metrics_no_redundant_partial_detection(
+    time_series_sales_data,
+    monkeypatch,
+    partial_months
+):
+    import backend.analytics as analytics
+
+    def unexpected_call(*args, **kwargs):
+
+        pytest.fail(
+            "Redundant partial month detection"
+        )
+
+    monkeypatch.setattr(
+        analytics,
+        "detect_partial_boundary_months",
+        unexpected_call
+    )
+
+    analytics.calculate_monthly_metrics(
+        time_series_sales_data,
+        partial_months=partial_months
+    )
+
+def test_monthly_metrics_default_partial_detection(
+    time_series_sales_data,
+    monkeypatch
+):
+    import backend.analytics as analytics
+
+    original_function = (
+        analytics.detect_partial_boundary_months
+    )
+
+    call_count = 0
+
+    def tracked_function(*args, **kwargs):
+
+        nonlocal call_count
+
+        call_count += 1
+
+        return original_function(
+            *args,
+            **kwargs
+        )
+
+    monkeypatch.setattr(
+        analytics,
+        "detect_partial_boundary_months",
+        tracked_function
+    )
+
+    analytics.calculate_monthly_metrics(
+        time_series_sales_data
+    )
+
+    assert call_count == 1
+
+def test_sales_summary_no_redundant_partial_detection(
+    time_series_sales_data,
+    monkeypatch
+):
+    import backend.analytics as analytics
+
+    def unexpected_call(*args, **kwargs):
+
+        pytest.fail(
+            "Redundant partial month detection"
+        )
+
+    monkeypatch.setattr(
+        analytics,
+        "detect_partial_boundary_months",
+        unexpected_call
+    )
+
+    analytics.generate_sales_summary(
+        time_series_sales_data
+    )
+
+def test_monthly_metrics_partial_months_no_mutation(
+    time_series_sales_data
+):
+    partial_months = [
+        "2010-01",
+        "2010-04"
+    ]
+
+    original_months = partial_months.copy()
+
+    calculate_monthly_metrics(
+        time_series_sales_data,
+        partial_months=partial_months
+    )
+
+    assert partial_months == original_months
+
+def test_sales_summary_shared_partial_months_consistency(
+    time_series_sales_data
+):
+    import backend.analytics as analytics
+
+    df = time_series_sales_data.copy()
+
+    expected_coverage = (
+        analytics.calculate_time_series_coverage(df)
+    )
+
+    expected_growth = (
+        analytics.calculate_monthly_growth_reliability(df)
+    )
+
+    expected_growth["Month"] = (
+        expected_growth["Month"].astype(str)
+    )
+
+    summary = generate_sales_summary(df)
+
+    assert summary["time_series_coverage"] == (
+        expected_coverage
+    )
+
+    assert summary["monthly_revenue_growth"] == (
+        analytics.dataframe_to_records(
+            expected_growth
+        )
+    )
+
+@pytest.mark.parametrize(
+    "metric_name, function_name",
+    [
+        (
+            "daily_revenue",
+            "calculate_daily_revenue"
+        ),
+        (
+            "daily_orders",
+            "calculate_daily_orders"
+        )
+    ]
+)
+def test_daily_metrics_consistency(
+    time_series_sales_data,
+    metric_name,
+    function_name
+):
+    import backend.analytics as analytics
+
+    df = time_series_sales_data.copy()
+
+    result = calculate_daily_metrics(df)
+
+    expected = getattr(
+        analytics,
+        function_name
+    )(df)
+
+    pd.testing.assert_frame_equal(
+        result[metric_name],
+        expected
+    )
+
+@pytest.mark.parametrize(
+    "metric_name, function_name",
+    [
+        (
+            "daily_revenue",
+            "calculate_daily_revenue"
+        ),
+        (
+            "daily_orders",
+            "calculate_daily_orders"
+        )
+    ]
+)
+def test_daily_metrics_consistency(
+    time_series_sales_data,
+    metric_name,
+    function_name
+):
+    import backend.analytics as analytics
+
+    df = time_series_sales_data.copy()
+
+    result = calculate_daily_metrics(df)
+
+    expected = getattr(
+        analytics,
+        function_name
+    )(df)
+
+    pd.testing.assert_frame_equal(
+        result[metric_name],
+        expected
+    )
+
+def test_daily_metrics_multiple_transactions():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-05 08:30:00",
+            "2010-01-05 14:45:00",
+            "2010-01-05 19:20:00",
+            "2010-01-06 10:00:00"
+        ]),
+        "Invoice": ["A", "A", "B", "C"],
+        "Quantity": [2, 3, 5, 4],
+        "Price": [10.0, 10.0, 20.0, 50.0]
+    })
+
+    result = calculate_daily_metrics(df)
+
+    revenue = result["daily_revenue"]
+    orders = result["daily_orders"]
+
+    assert revenue["Date"].dt.strftime(
+        "%Y-%m-%d"
+    ).tolist() == [
+        "2010-01-05",
+        "2010-01-06"
+    ]
+
+    assert revenue["Revenue"].tolist() == [
+        150.0,
+        200.0
+    ]
+
+    assert orders["Orders"].tolist() == [
+        2,
+        1
+    ]
+
+@pytest.mark.parametrize(
+    "missing_column",
+    [
+        "InvoiceDate",
+        "Invoice",
+        "Quantity",
+        "Price"
+    ]
+)
+def test_daily_metrics_missing_column(
+    time_series_sales_data,
+    missing_column
+):
+    df = time_series_sales_data.drop(
+        columns=[missing_column]
+    )
+
+    with pytest.raises(
+        ValueError,
+        match=missing_column
+    ):
+        calculate_daily_metrics(df)
+
+def test_daily_metrics_empty(
+    time_series_sales_data
+):
+    df = time_series_sales_data.iloc[0:0].copy()
+
+    result = calculate_daily_metrics(df)
+
+    assert set(result.keys()) == {
+        "daily_revenue",
+        "daily_orders"
+    }
+
+    assert result["daily_revenue"].empty
+
+    assert result["daily_orders"].empty
+
+    assert result["daily_revenue"].columns.tolist() == [
+        "Date",
+        "Revenue"
+    ]
+
+    assert result["daily_orders"].columns.tolist() == [
+        "Date",
+        "Orders"
+    ]
+
+def test_daily_metrics_invalid_date(
+    time_series_sales_data
+):
+    df = time_series_sales_data.copy()
+
+    df["InvoiceDate"] = [
+        "2010-01-05",
+        "invalid-date",
+        "2010-04-20"
+    ]
+
+    with pytest.raises(ValueError):
+        calculate_daily_metrics(df)
+    
+def test_daily_metrics_missing_dates():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-05",
+            None,
+            "2010-01-06"
+        ]),
+        "Invoice": ["A", "B", "C"],
+        "Quantity": [10, 100, 20],
+        "Price": [10.0, 10.0, 10.0]
+    })
+
+    result = calculate_daily_metrics(df)
+
+    assert result["daily_revenue"][
+        "Revenue"
+    ].tolist() == [100.0, 200.0]
+
+    assert result["daily_orders"][
+        "Orders"
+    ].tolist() == [1, 1]
+
+
+def test_daily_metrics_all_dates_missing(
+    time_series_sales_data
+):
+    df = time_series_sales_data.copy()
+
+    df["InvoiceDate"] = pd.NaT
+
+    result = calculate_daily_metrics(df)
+
+    assert result["daily_revenue"].empty
+
+    assert result["daily_orders"].empty
+
+def test_daily_metrics_unsorted_dates(
+    time_series_sales_data
+):
+    df = time_series_sales_data.copy()
+
+    shuffled_df = df.iloc[::-1].reset_index(
+        drop=True
+    )
+
+    expected = calculate_daily_metrics(df)
+
+    result = calculate_daily_metrics(
+        shuffled_df
+    )
+
+    for key in expected:
+
+        pd.testing.assert_frame_equal(
+            result[key],
+            expected[key]
+        )
+
+def test_daily_metrics_revenue_precision():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-05",
+            "2010-01-05"
+        ]),
+        "Invoice": ["A", "B"],
+        "Quantity": [1, 1],
+        "Price": [10.004, 20.004]
+    })
+
+    result = calculate_daily_metrics(df)
+
+    assert result["daily_revenue"].iloc[0][
+        "Revenue"
+    ] == 30.01
+
+    assert result["daily_orders"].iloc[0][
+        "Orders"
+    ] == 2
+
+def test_daily_metrics_missing_invoice():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-05",
+            "2010-01-05"
+        ]),
+        "Invoice": ["A", None],
+        "Quantity": [5, 10],
+        "Price": [10.0, 10.0]
+    })
+
+    result = calculate_daily_metrics(df)
+
+    assert result["daily_revenue"].iloc[0][
+        "Revenue"
+    ] == 150.0
+
+    assert result["daily_orders"].iloc[0][
+        "Orders"
+    ] == 1
+
+def test_daily_metrics_no_mutation(
+    time_series_sales_data
+):
+    df = time_series_sales_data.copy(deep=True)
+
+    original_df = df.copy(deep=True)
+
+    calculate_daily_metrics(df)
+
+    pd.testing.assert_frame_equal(
+        df,
+        original_df
+    )
+
+@pytest.mark.parametrize(
+    "metric_name, function_name",
+    [
+        (
+            "daily_revenue",
+            "calculate_daily_revenue"
+        ),
+        (
+            "daily_orders",
+            "calculate_daily_orders"
+        )
+    ]
+)
+def test_sales_summary_shared_daily_metrics(
+    time_series_sales_data,
+    metric_name,
+    function_name
+):
+    import backend.analytics as analytics
+
+    df = time_series_sales_data.copy()
+
+    expected = getattr(
+        analytics,
+        function_name
+    )(df)
+
+    expected["Date"] = (
+        expected["Date"].dt.strftime("%Y-%m-%d")
+    )
+
+    summary = generate_sales_summary(df)
+
+    assert summary[metric_name] == (
+        analytics.dataframe_to_records(expected)
+    )
+
+def test_sales_summary_daily_metrics_called_once(
+    time_series_sales_data,
+    monkeypatch
+):
+    import backend.analytics as analytics
+
+    original_function = (
+        analytics.calculate_daily_metrics
+    )
+
+    call_count = 0
+
+    def tracked_function(*args, **kwargs):
+
+        nonlocal call_count
+
+        call_count += 1
+
+        return original_function(
+            *args,
+            **kwargs
+        )
+
+    monkeypatch.setattr(
+        analytics,
+        "calculate_daily_metrics",
+        tracked_function
+    )
+
+    analytics.generate_sales_summary(
+        time_series_sales_data
+    )
+
+    assert call_count == 1
+
+def test_sales_summary_no_redundant_daily_calls(
+    time_series_sales_data,
+    monkeypatch
+):
+    import backend.analytics as analytics
+
+    def unexpected_call(*args, **kwargs):
+
+        pytest.fail(
+            "Redundant daily calculation detected"
+        )
+
+    legacy_functions = [
+        "calculate_daily_revenue",
+        "calculate_daily_orders"
+    ]
+
+    for function_name in legacy_functions:
+
+        monkeypatch.setattr(
+            analytics,
+            function_name,
+            unexpected_call
+        )
+
+    analytics.generate_sales_summary(
+        time_series_sales_data
+    )
+
+def test_sales_summary_shared_daily_metrics_json(
+    time_series_sales_data
+):
+    summary = generate_sales_summary(
+        time_series_sales_data
+    )
+
+    restored = json.loads(
+        json.dumps(
+            summary,
+            allow_nan=False
+        )
+    )
+
+    for key in ["daily_revenue", "daily_orders"]:
+
+        assert isinstance(
+            restored[key],
+            list
+        )
+
+        for record in restored[key]:
+
+            assert isinstance(
+                record["Date"],
+                str
+            )
+
+            assert len(record["Date"]) == 10
+
+    assert restored["daily_revenue"] == (
+        summary["daily_revenue"]
+    )
+
+    assert restored["daily_orders"] == (
+        summary["daily_orders"]
+    )
+
+def test_sales_summary_shared_daily_metrics_empty(
+    time_series_sales_data
+):
+    df = time_series_sales_data.iloc[0:0].copy()
+
+    summary = generate_sales_summary(df)
+
+    assert summary["daily_revenue"] == []
+
+    assert summary["daily_orders"] == []
+
+def test_daily_metrics_independent_results(
+    time_series_sales_data
+):
+    result = calculate_daily_metrics(
+        time_series_sales_data
+    )
+
+    original_orders = (
+        result["daily_orders"].copy(deep=True)
+    )
+
+    result["daily_revenue"].loc[0, "Date"] = (
+        pd.Timestamp("2020-01-01")
+    )
+
+    result["daily_revenue"].loc[0, "Revenue"] = (
+        99999.0
+    )
+
+    pd.testing.assert_frame_equal(
+        result["daily_orders"],
+        original_orders
+    )
+
+def test_daily_metrics_invoice_across_days():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-05",
+            "2010-01-05",
+            "2010-01-06"
+        ]),
+        "Invoice": ["A", "A", "A"],
+        "Quantity": [2, 3, 5],
+        "Price": [10.0, 10.0, 10.0]
+    })
+
+    result = calculate_daily_metrics(df)
+
+    assert result["daily_orders"][
+        "Orders"
+    ].tolist() == [1, 1]
+
+    assert result["daily_revenue"][
+        "Revenue"
+    ].tolist() == [50.0, 50.0]
+
+@pytest.mark.parametrize(
+    "metric_name, function_name",
+    [
+        (
+            "total_revenue",
+            "calculate_total_revenue"
+        ),
+        (
+            "total_orders",
+            "calculate_total_orders"
+        ),
+        (
+            "total_units_sold",
+            "calculate_total_units_sold"
+        ),
+        (
+            "average_order_value",
+            "calculate_average_order_value"
+        ),
+        (
+            "average_items_per_order",
+            "calculate_average_items_per_order"
+        )
+    ]
+)
+def test_sales_metrics_consistency(
+    time_series_sales_data,
+    metric_name,
+    function_name
+):
+    import backend.analytics as analytics
+
+    df = time_series_sales_data.copy()
+
+    result = calculate_sales_metrics(df)
+
+    expected = getattr(
+        analytics,
+        function_name
+    )(df)
+
+    assert result[metric_name] == expected
+
+def test_sales_metrics_values():
+
+    df = pd.DataFrame({
+        "Invoice": ["A", "A", "B"],
+        "Quantity": [2, 3, 5],
+        "Price": [10.0, 10.0, 20.0]
+    })
+
+    result = calculate_sales_metrics(df)
+
+    assert result == {
+        "total_revenue": 150.0,
+        "total_orders": 2,
+        "total_units_sold": 10,
+        "average_order_value": 75.0,
+        "average_items_per_order": 5.0
+    }
+
+@pytest.mark.parametrize(
+    "missing_column",
+    [
+        "Invoice",
+        "Quantity",
+        "Price"
+    ]
+)
+def test_sales_metrics_missing_column(
+    time_series_sales_data,
+    missing_column
+):
+    df = time_series_sales_data.drop(
+        columns=[missing_column]
+    )
+
+    with pytest.raises(
+        ValueError,
+        match=missing_column
+    ):
+        calculate_sales_metrics(df)
+
+def test_sales_metrics_empty(
+    time_series_sales_data
+):
+    df = time_series_sales_data.iloc[0:0].copy()
+
+    result = calculate_sales_metrics(df)
+
+    assert result == {
+        "total_revenue": 0.0,
+        "total_orders": 0,
+        "total_units_sold": 0,
+        "average_order_value": 0.0,
+        "average_items_per_order": 0.0
+    }
+
+def test_sales_metrics_zero_orders():
+
+    df = pd.DataFrame({
+        "Invoice": [None, None],
+        "Quantity": [5, 10],
+        "Price": [10.0, 10.0]
+    })
+
+    result = calculate_sales_metrics(df)
+
+    assert result["total_revenue"] == 150.0
+
+    assert result["total_orders"] == 0
+
+    assert result["total_units_sold"] == 15
+
+    assert result["average_order_value"] == 0.0
+
+    assert result["average_items_per_order"] == 0.0
+
+def test_sales_metrics_precision():
+
+    df = pd.DataFrame({
+        "Invoice": ["A", "B", "C"],
+        "Quantity": [1, 1, 2],
+        "Price": [10.004, 10.004, 10.004]
+    })
+
+    result = calculate_sales_metrics(df)
+
+    assert result["total_revenue"] == pytest.approx(
+        40.016
+    )
+
+    assert result["average_order_value"] == pytest.approx(
+        40.016 / 3
+    )
+
+    assert result["average_items_per_order"] == 1.33
+
+def test_sales_metrics_no_mutation(
+    time_series_sales_data
+):
+    df = time_series_sales_data.copy(deep=True)
+
+    original_df = df.copy(deep=True)
+
+    calculate_sales_metrics(df)
+
+    pd.testing.assert_frame_equal(
+        df,
+        original_df
+    )
+
+@pytest.mark.parametrize(
+    "function_name",
+    [
+        "calculate_total_revenue",
+        "calculate_total_orders",
+        "calculate_total_units_sold"
+    ]
+)
+def test_sales_metrics_calculation_called_once(
+    time_series_sales_data,
+    monkeypatch,
+    function_name
+):
+    import backend.analytics as analytics
+
+    original_function = getattr(
+        analytics,
+        function_name
+    )
+
+    call_count = 0
+
+    def tracked_function(*args, **kwargs):
+
+        nonlocal call_count
+
+        call_count += 1
+
+        return original_function(
+            *args,
+            **kwargs
+        )
+
+    monkeypatch.setattr(
+        analytics,
+        function_name,
+        tracked_function
+    )
+
+    analytics.calculate_sales_metrics(
+        time_series_sales_data
+    )
+
+    assert call_count == 1
+
+def test_sales_metrics_json(
+    time_series_sales_data
+):
+    result = calculate_sales_metrics(
+        time_series_sales_data
+    )
+
+    restored = json.loads(
+        json.dumps(
+            result,
+            allow_nan=False
+        )
+    )
+
+    assert restored == result
+
+    assert isinstance(
+        restored["total_orders"],
+        int
+    )
+
+    assert isinstance(
+        restored["total_units_sold"],
+        int
+    )
+
+    assert isinstance(
+        restored["total_revenue"],
+        float
+    )
+
+@pytest.mark.parametrize(
+    "metric_name, function_name",
+    [
+        (
+            "total_revenue",
+            "calculate_total_revenue"
+        ),
+        (
+            "total_orders",
+            "calculate_total_orders"
+        ),
+        (
+            "total_units_sold",
+            "calculate_total_units_sold"
+        ),
+        (
+            "average_order_value",
+            "calculate_average_order_value"
+        ),
+        (
+            "average_items_per_order",
+            "calculate_average_items_per_order"
+        )
+    ]
+)
+def test_sales_summary_shared_sales_metrics(
+    time_series_sales_data,
+    metric_name,
+    function_name
+):
+    import backend.analytics as analytics
+
+    df = time_series_sales_data.copy()
+
+    expected = getattr(
+        analytics,
+        function_name
+    )(df)
+
+    if metric_name in [
+        "total_revenue",
+        "average_order_value"
+    ]:
+        expected = round(float(expected), 2)
+
+    summary = generate_sales_summary(df)
+
+    assert summary[metric_name] == expected
+
+@pytest.mark.parametrize(
+    "function_name",
+    [
+        "calculate_sales_metrics",
+        "calculate_total_revenue",
+        "calculate_total_orders",
+        "calculate_total_units_sold"
+    ]
+)
+def test_sales_summary_core_calculation_called_once(
+    time_series_sales_data,
+    monkeypatch,
+    function_name
+):
+    import backend.analytics as analytics
+
+    original_function = getattr(
+        analytics,
+        function_name
+    )
+
+    call_count = 0
+
+    def tracked_function(*args, **kwargs):
+
+        nonlocal call_count
+
+        call_count += 1
+
+        return original_function(
+            *args,
+            **kwargs
+        )
+
+    monkeypatch.setattr(
+        analytics,
+        function_name,
+        tracked_function
+    )
+
+    analytics.generate_sales_summary(
+        time_series_sales_data
+    )
+
+    assert call_count == 1
+
+def test_sales_summary_no_redundant_average_calls(
+    time_series_sales_data,
+    monkeypatch
+):
+    import backend.analytics as analytics
+
+    def unexpected_call(*args, **kwargs):
+
+        pytest.fail(
+            "Redundant average calculation detected"
+        )
+
+    for function_name in [
+        "calculate_average_order_value",
+        "calculate_average_items_per_order"
+    ]:
+
+        monkeypatch.setattr(
+            analytics,
+            function_name,
+            unexpected_call
+        )
+
+    analytics.generate_sales_summary(
+        time_series_sales_data
+    )
+
+def test_customer_metrics_precomputed_revenue(
+    time_series_sales_data
+):
+    import backend.analytics as analytics
+
+    df = time_series_sales_data.copy()
+
+    total_revenue = (
+        analytics.calculate_total_revenue(df)
+    )
+
+    expected = analytics.calculate_customer_metrics(df)
+
+    result = analytics.calculate_customer_metrics(
+        df,
+        total_revenue=total_revenue
+    )
+
+    assert result.keys() == expected.keys()
+
+    for key in expected:
+
+        if isinstance(expected[key], pd.DataFrame):
+
+            pd.testing.assert_frame_equal(
+                result[key],
+                expected[key]
+            )
+
+        else:
+
+            assert result[key] == expected[key]
+
+@pytest.mark.parametrize(
+    "total_revenue",
+    [0.0, 700.0]
+)
+def test_customer_metrics_no_redundant_revenue(
+    time_series_sales_data,
+    monkeypatch,
+    total_revenue
+):
+    import backend.analytics as analytics
+
+    def unexpected_call(*args, **kwargs):
+
+        pytest.fail(
+            "Redundant total revenue calculation"
+        )
+
+    monkeypatch.setattr(
+        analytics,
+        "calculate_total_revenue",
+        unexpected_call
+    )
+
+    result = analytics.calculate_customer_metrics(
+        time_series_sales_data,
+        total_revenue=total_revenue
+    )
+
+    if total_revenue == 0.0:
+
+        assert result[
+            "customer_revenue_coverage"
+        ] == 0.0
+
+        assert result[
+            "top_customer_revenue_share"
+        ] == 0.0
+
+    else:
+
+        assert result[
+            "customer_revenue_coverage"
+        ] == 100.0
+
+        assert result[
+            "top_customer_revenue_share"
+        ] == 100.0
+    
+def test_customer_metrics_default_revenue_calculation(
+    time_series_sales_data,
+    monkeypatch
+):
+    import backend.analytics as analytics
+
+    original_function = (
+        analytics.calculate_total_revenue
+    )
+
+    call_count = 0
+
+    def tracked_function(*args, **kwargs):
+
+        nonlocal call_count
+
+        call_count += 1
+
+        return original_function(
+            *args,
+            **kwargs
+        )
+
+    monkeypatch.setattr(
+        analytics,
+        "calculate_total_revenue",
+        tracked_function
+    )
+
+    analytics.calculate_customer_metrics(
+        time_series_sales_data
+    )
+
+    assert call_count == 1
+
+def test_sales_summary_shared_revenue_precision(
+    time_series_sales_data
+):
+    df = time_series_sales_data.iloc[:2].copy()
+
+    df["Quantity"] = [1, 1]
+
+    df["Price"] = [10.004, 20.004]
+
+    df["Customer ID"] = [101, None]
+
+    summary = generate_sales_summary(df)
+
+    assert summary["total_revenue"] == 30.01
+
+    expected_coverage = round(
+        10.004 / 30.008 * 100,
+        2
+    )
+
+    assert summary[
+        "customer_revenue_coverage"
+    ] == expected_coverage
+
+    assert summary[
+        "top_customer_revenue_share"
+    ] == expected_coverage
+
+@pytest.mark.parametrize(
+    "dates",
+    [
+        ["2010-01-01", "2010-02-28"],
+        ["2010-01-05", "2010-04-20"],
+        ["2010-01-15", "2010-01-20"],
+        ["2009-12-01", "2010-02-28"],
+        ["2010-03-15", None, "2010-01-05"],
+        [None, None],
+        []
+    ]
+)
+def test_time_series_coverage_optimized_consistency(
+    dates
+):
+    import backend.analytics as analytics
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime(dates)
+    })
+
+    result = analytics.calculate_time_series_coverage(
+        df
+    )
+
+    assert result["missing_months"] == (
+        analytics.detect_missing_months(df)
+    )
+
+    assert result["partial_months"] == (
+        analytics.detect_partial_boundary_months(df)
+    )
+
+    assert result["missing_month_count"] == len(
+        result["missing_months"]
+    )
+
+    assert result["partial_month_count"] == len(
+        result["partial_months"]
+    )
+
+def test_time_series_coverage_date_conversion_once(
+    time_series_sales_data,
+    monkeypatch
+):
+    import backend.analytics as analytics
+
+    original_function = analytics.pd.to_datetime
+
+    call_count = 0
+
+    def tracked_function(*args, **kwargs):
+
+        nonlocal call_count
+
+        call_count += 1
+
+        return original_function(
+            *args,
+            **kwargs
+        )
+
+    monkeypatch.setattr(
+        analytics.pd,
+        "to_datetime",
+        tracked_function
+    )
+
+    analytics.calculate_time_series_coverage(
+        time_series_sales_data
+    )
+
+    assert call_count == 1
+
+def test_time_series_coverage_no_redundant_calls(
+    time_series_sales_data,
+    monkeypatch
+):
+    import backend.analytics as analytics
+
+    def unexpected_call(*args, **kwargs):
+
+        pytest.fail(
+            "Redundant time series calculation"
+        )
+
+    for function_name in [
+        "detect_missing_months",
+        "detect_partial_boundary_months"
+    ]:
+
+        monkeypatch.setattr(
+            analytics,
+            function_name,
+            unexpected_call
+        )
+
+    analytics.calculate_time_series_coverage(
+        time_series_sales_data
+    )
+
+def test_sales_summary_time_series_coverage_called_once(
+    time_series_sales_data,
+    monkeypatch
+):
+    import backend.analytics as analytics
+
+    original_function = (
+        analytics.calculate_time_series_coverage
+    )
+
+    call_count = 0
+
+    def tracked_function(*args, **kwargs):
+
+        nonlocal call_count
+
+        call_count += 1
+
+        return original_function(
+            *args,
+            **kwargs
+        )
+
+    monkeypatch.setattr(
+        analytics,
+        "calculate_time_series_coverage",
+        tracked_function
+    )
+
+    analytics.generate_sales_summary(
+        time_series_sales_data
+    )
+
+    assert call_count == 1
+
+def test_time_series_coverage_leap_year():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2012-02-01",
+            "2012-02-29"
+        ])
+    })
+
+    result = calculate_time_series_coverage(df)
+
+    assert result["partial_months"] == []
+
+    assert result["partial_month_count"] == 0
+
+    assert result["missing_months"] == []
+
+    assert result["monthly_coverage_rate"] == 100.0
+
+def test_time_series_coverage_single_day():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-06-15 08:30:00",
+            "2010-06-15 18:30:00"
+        ])
+    })
+
+    result = calculate_time_series_coverage(df)
+
+    assert result["partial_months"] == [
+        "2010-06"
+    ]
+
+    assert result["partial_month_count"] == 1
+
+    assert result["missing_month_count"] == 0
+
+    assert result["monthly_coverage_rate"] == 100.0
+
+def test_customer_metrics_shared_invoice():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, 101],
+        "Invoice": ["A", "A", "B"],
+        "Quantity": [1, 2, 3],
+        "Price": [10.0, 10.0, 10.0]
+    })
+
+    result = calculate_customer_metrics(df)
+
+    assert result["total_customers"] == 2
+
+    assert result["average_orders_per_customer"] == 1.0
+
+    assert result["repeat_customers"] == 1
+
+    assert result["single_purchase_customers"] == 1
+
+    assert result["repeat_customer_rate"] == 50.0
+
+    assert result["single_purchase_customer_rate"] == 50.0
+
+def test_customer_metrics_missing_invoice():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 101, 102],
+        "Invoice": ["A", None, None],
+        "Quantity": [1, 2, 3],
+        "Price": [10.0, 10.0, 10.0]
+    })
+
+    result = calculate_customer_metrics(df)
+
+    assert result["total_customers"] == 2
+
+    assert result["average_orders_per_customer"] == 0.5
+
+    assert result["repeat_customers"] == 0
+
+    assert result["single_purchase_customers"] == 2
+
+    assert result["average_revenue_per_customer"] == 30.0
+
+def test_customer_metrics_zero_total_revenue():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102],
+        "Invoice": ["A", "B"],
+        "Quantity": [1, 2],
+        "Price": [0.0, 0.0]
+    })
+
+    result = calculate_customer_metrics(df)
+
+    assert result["total_customers"] == 2
+
+    assert result["average_revenue_per_customer"] == 0.0
+
+    assert result["customer_revenue_coverage"] == 0.0
+
+    assert result["top_customer_revenue_share"] == 0.0
+
+    assert result["customer_data_coverage"] == 100.0
+
+@pytest.mark.parametrize(
+    "top_n",
+    [1, 2, 3]
+)
+def test_customer_metrics_equal_revenue(top_n):
+
+    import backend.analytics as analytics
+
+    df = pd.DataFrame({
+        "Customer ID": [103, 101, 102],
+        "Invoice": ["A", "B", "C"],
+        "Quantity": [1, 2, 4],
+        "Price": [100.0, 50.0, 25.0]
+    })
+
+    result = calculate_customer_metrics(
+        df,
+        top_n=top_n
+    )
+
+    expected = analytics.get_top_revenue_customers(
+        df,
+        top_n=top_n
+    )
+
+    pd.testing.assert_frame_equal(
+        result["top_revenue_customers"],
+        expected
+    )
+
+    assert result["top_customer_revenue_share"] == round(
+        top_n / 3 * 100,
+        2
+    )
+
+def test_customer_metrics_categorical_ids():
+
+    df = pd.DataFrame({
+        "Customer ID": pd.Categorical(
+            [101, 101, 102],
+            categories=[101, 102, 103]
+        ),
+        "Invoice": ["A", "B", "C"],
+        "Quantity": [1, 2, 3],
+        "Price": [10.0, 10.0, 10.0]
+    })
+
+    result = calculate_customer_metrics(df)
+
+    assert result["total_customers"] == 2
+
+    assert result["repeat_customers"] == 1
+
+    assert result["single_purchase_customers"] == 1
+
+    assert result["average_orders_per_customer"] == 1.5
+
+    assert result["top_revenue_customers"][
+        "Customer ID"
+    ].tolist() == [101, 102]
+
+def test_customer_metrics_strict_json(
+    time_series_sales_data
+):
+    import backend.analytics as analytics
+
+    result = calculate_customer_metrics(
+        time_series_sales_data
+    )
+
+    serializable_result = {
+        key: (
+            analytics.dataframe_to_records(value)
+            if isinstance(value, pd.DataFrame)
+            else value
+        )
+        for key, value in result.items()
+    }
+
+    restored = json.loads(
+        json.dumps(
+            serializable_result,
+            allow_nan=False
+        )
+    )
+
+    assert restored == serializable_result
+
+    assert len(restored) == 12
+
+    assert isinstance(
+        restored["top_revenue_customers"],
+        list
+    )
+
+def test_customer_metrics_unknown_customer_revenue():
+
+    df = pd.DataFrame({
+        "Customer ID": [101, 102, None],
+        "Invoice": ["A", "B", "C"],
+        "Quantity": [1, 1, 1],
+        "Price": [100.0, 200.0, 700.0]
+    })
+
+    result = calculate_customer_metrics(
+        df,
+        top_n=1
+    )
+
+    assert result["total_customers"] == 2
+
+    assert result["customer_data_coverage"] == 66.67
+
+    assert result["customer_revenue_coverage"] == 30.0
+
+    assert result["top_customer_revenue_share"] == 20.0
+
+    assert result["average_revenue_per_customer"] == 150.0
+
+                                                

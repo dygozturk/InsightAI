@@ -362,67 +362,146 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
     Temizlenmis satis verilerinden
     ozet satis metriklerini olusturur.
     """
-    total_revenue = calculate_total_revenue(df)
-    average_order_value = calculate_average_order_value(df)
-    total_orders = calculate_total_orders(df)
-    top_revenue_products = get_top_revenue_products(df, top_n=10)
-    total_units_sold = calculate_total_units_sold(df)
-    average_items_per_order = calculate_average_items_per_order(df)
-    total_customers = calculate_total_customers(df)
-    average_orders_per_customer = calculate_average_orders_per_customer(df)
-    repeat_customers = calculate_repeat_customers(df)
-    repeat_customer_rate = calculate_repeat_customer_rate(df)
-    average_revenue_per_customer = calculate_average_revenue_per_customer(df)
-    top_revenue_customers = get_top_revenue_customers(df, top_n=10)
-    top_customer_revenue_share = calculate_top_customer_revenue_share(df, top_n=10)
-    average_units_per_customer = calculate_average_units_per_customer(df)
-    single_purchase_customers = calculate_single_purchase_customers(df)
-    single_purchase_customer_rate = (calculate_single_purchase_customer_rate(df))
-    
-    daily_revenue = calculate_daily_revenue(df)
-    daily_revenue["Date"] = (
-        daily_revenue["Date"].dt.strftime("%Y-%m-%d")
-    )
-    
-    monthly_revenue = calculate_monthly_revenue(df)
-    monthly_revenue["Month"] = (
-        monthly_revenue["Month"].astype(str)
-    )
-    
-    monthly_orders = calculate_monthly_orders(df)
-    monthly_orders["Month"] = (
-        monthly_orders["Month"].astype(str)
-    )
-    
-    daily_orders = calculate_daily_orders(df)
-    daily_orders["Date"] = daily_orders["Date"].dt.strftime(
-        "%Y-%m-%d"
-    )
-    
-    monthly_aov = calculate_monthly_average_order_value(df)
-    monthly_aov["Month"] = monthly_aov["Month"].astype(str)
-    
-    monthly_units_sold = calculate_monthly_units_sold(df)
-    monthly_units_sold["Month"] = (monthly_units_sold["Month"].astype(str))
+    sales_metrics = calculate_sales_metrics(df)
 
-    monthly_revenue_growth = calculate_monthly_growth_reliability(df)
-    monthly_revenue_growth["Month"] = (
-    monthly_revenue_growth["Month"].astype(str)
+    total_revenue = sales_metrics[
+        "total_revenue"
+    ]
+
+    average_order_value = sales_metrics[
+        "average_order_value"
+    ]
+
+    total_orders = sales_metrics[
+        "total_orders"
+    ]
+
+    total_units_sold = sales_metrics[
+        "total_units_sold"
+    ]
+
+    average_items_per_order = sales_metrics[
+        "average_items_per_order"
+    ]
+    
+    customer_metrics = calculate_customer_metrics(
+        df,
+        top_n=10,
+        total_revenue=total_revenue
     )
 
-    customer_data_coverage = (
-        calculate_customer_data_coverage(df)
+    total_customers = customer_metrics[
+        "total_customers"
+    ]
+
+    average_orders_per_customer = customer_metrics[
+        "average_orders_per_customer"
+    ]
+
+    repeat_customers = customer_metrics[
+        "repeat_customers"
+    ]
+
+    repeat_customer_rate = customer_metrics[
+        "repeat_customer_rate"
+    ]
+
+    average_revenue_per_customer = customer_metrics[
+        "average_revenue_per_customer"
+    ]
+
+    top_revenue_customers = customer_metrics[
+        "top_revenue_customers"
+    ]
+
+    top_customer_revenue_share = customer_metrics[
+        "top_customer_revenue_share"
+    ]
+
+    average_units_per_customer = customer_metrics[
+        "average_units_per_customer"
+    ]
+
+    single_purchase_customers = customer_metrics[
+        "single_purchase_customers"
+    ]
+
+    single_purchase_customer_rate = customer_metrics[
+        "single_purchase_customer_rate"
+    ]
+
+    customer_data_coverage = customer_metrics[
+        "customer_data_coverage"
+    ]
+
+    customer_revenue_coverage = customer_metrics[
+        "customer_revenue_coverage"
+    ]
+    product_rankings = calculate_product_rankings(
+        df,
+        top_n=10
     )
-    customer_revenue_coverage = (
-        calculate_customer_revenue_coverage(df)
-    )
+
+    top_selling_products = product_rankings[
+        "top_selling_products"
+    ]
+
+    top_revenue_products = product_rankings[
+        "top_revenue_products"
+    ]
+    
+    daily_metrics = calculate_daily_metrics(df)
+
+    daily_revenue = daily_metrics[
+        "daily_revenue"
+    ]
+
+    daily_orders = daily_metrics[
+        "daily_orders"
+    ]
+
+    for daily_result in daily_metrics.values():
+
+        daily_result["Date"] = (
+            daily_result["Date"].dt.strftime("%Y-%m-%d")
+        )
     
     time_series_coverage = calculate_time_series_coverage(df)
+
+    monthly_metrics = calculate_monthly_metrics(
+        df,
+        partial_months=time_series_coverage[
+            "partial_months"
+        ]
+    )
+
+    monthly_revenue = monthly_metrics[
+        "monthly_revenue"
+    ]
+    monthly_orders = monthly_metrics[
+        "monthly_orders"
+    ]
+    monthly_aov = monthly_metrics[
+        "monthly_aov"
+    ]
+    monthly_units_sold = monthly_metrics[
+        "monthly_units_sold"
+    ]
+    monthly_revenue_growth = monthly_metrics[
+        "monthly_revenue_growth"
+    ]
+    for monthly_result in monthly_metrics.values():
+
+        monthly_result["Month"] = (
+            monthly_result["Month"].astype(str)
+        )
+
     
     summary = {
         "total_revenue": round(float(total_revenue), 2),
         "average_order_value": round(float(average_order_value), 2),
         "total_orders": int(total_orders),
+        "top_selling_products": dataframe_to_records(top_selling_products),
         "top_revenue_products": dataframe_to_records(top_revenue_products),
         "total_units_sold": total_units_sold,
         "average_items_per_order": average_items_per_order,
@@ -715,6 +794,181 @@ def calculate_single_purchase_customer_rate(
     ) * 100
 
     return round(float(single_purchase_customer_rate), 2)
+
+def calculate_customer_metrics(
+    df: pd.DataFrame,
+    top_n: int = 10,
+    *,
+    total_revenue: float | None = None
+) -> dict:
+    """
+    Ortak musteri hazirligi uzerinden
+    musteri analiz metriklerini hesaplar.
+
+    Orijinal DataFrame'i degistirmez.
+    """
+
+    required_columns = [
+        "Customer ID",
+        "Invoice",
+        "Quantity",
+        "Price"
+    ]
+
+    for column in required_columns:
+        if column not in df.columns:
+            raise ValueError(
+                f"Missing required column: {column}"
+            )
+
+    if (
+        not isinstance(top_n, int)
+        or isinstance(top_n, bool)
+        or top_n <= 0
+    ):
+        raise ValueError(
+            "top_n must be greater than 0"
+        )
+
+    known_customers_df = df.loc[
+        df["Customer ID"].notna(),
+        required_columns
+    ].copy()
+
+    known_customers_df["Revenue"] = (
+        known_customers_df["Quantity"]
+        * known_customers_df["Price"]
+    )
+
+    customer_metrics = (
+        known_customers_df
+        .groupby(
+            "Customer ID",
+            as_index=False,
+            observed=True
+        )
+        .agg(
+            Orders=("Invoice", "nunique"),
+            Revenue=("Revenue", "sum"),
+            Units=("Quantity", "sum")
+        )
+    )
+
+    total_customers = len(customer_metrics)
+
+    repeat_customers = int(
+        (customer_metrics["Orders"] > 1).sum()
+    )
+
+    single_purchase_customers = (
+        total_customers - repeat_customers
+    )
+
+    known_customer_orders = int(
+        known_customers_df["Invoice"].nunique()
+    )
+
+    known_customer_revenue = float(
+        known_customers_df["Revenue"].sum()
+    )
+
+    known_customer_units = int(
+        known_customers_df["Quantity"].sum()
+    )
+
+    if total_revenue is None:
+
+        total_revenue = calculate_total_revenue(df)
+
+    top_revenue_customers = (
+        customer_metrics[
+            ["Customer ID", "Revenue"]
+        ]
+        .sort_values("Revenue", ascending=False)
+        .head(top_n)
+        .reset_index(drop=True)
+    )
+
+    top_customer_revenue = float(
+        top_revenue_customers["Revenue"].sum()
+    )
+
+    top_revenue_customers["Revenue"] = (
+        top_revenue_customers["Revenue"].round(2)
+    )
+
+    def safe_ratio(
+        numerator,
+        denominator,
+        multiplier=1
+    ) -> float:
+
+        if denominator == 0:
+            return 0.0
+
+        return round(
+            float(
+                numerator / denominator * multiplier
+            ),
+            2
+        )
+
+    return {
+        "total_customers": total_customers,
+
+        "average_orders_per_customer": safe_ratio(
+            known_customer_orders,
+            total_customers
+        ),
+
+        "repeat_customers": repeat_customers,
+
+        "repeat_customer_rate": safe_ratio(
+            repeat_customers,
+            total_customers,
+            100
+        ),
+
+        "average_revenue_per_customer": safe_ratio(
+            known_customer_revenue,
+            total_customers
+        ),
+
+        "top_revenue_customers": top_revenue_customers,
+
+        "top_customer_revenue_share": safe_ratio(
+            top_customer_revenue,
+            total_revenue,
+            100
+        ),
+
+        "average_units_per_customer": safe_ratio(
+            known_customer_units,
+            total_customers
+        ),
+
+        "single_purchase_customers": (
+            single_purchase_customers
+        ),
+
+        "single_purchase_customer_rate": safe_ratio(
+            single_purchase_customers,
+            total_customers,
+            100
+        ),
+
+        "customer_data_coverage": safe_ratio(
+            len(known_customers_df),
+            len(df),
+            100
+        ),
+
+        "customer_revenue_coverage": safe_ratio(
+            known_customer_revenue,
+            total_revenue,
+            100
+        )
+    }
 
 def calculate_daily_revenue(
     df: pd.DataFrame
@@ -1057,15 +1311,28 @@ def detect_missing_months(
 
     return missing_months.astype(str).tolist()
 
-def calculate_time_series_coverage(df: pd.DataFrame) -> dict:
-    """Zaman serisinin aylik kapsama durumunu hesaplar."""
+def calculate_time_series_coverage(
+    df: pd.DataFrame
+) -> dict:
+    """
+    Veri setinin zaman serisi kapsamını
+    ortak tarih hesaplamalarıyla analiz eder.
+
+    Eksik ayları ve kısmi sınır aylarını belirler.
+    Orijinal DataFrame'i değiştirmez.
+    """
 
     if "InvoiceDate" not in df.columns:
-        raise ValueError("Missing required column: InvoiceDate")
+        raise ValueError(
+            "Missing required column: InvoiceDate"
+        )
 
-    dates = pd.to_datetime(df["InvoiceDate"]).dropna()
+    dates = pd.to_datetime(
+        df["InvoiceDate"]
+    ).dropna()
 
     if dates.empty:
+
         return {
             "start_date": None,
             "end_date": None,
@@ -1078,25 +1345,72 @@ def calculate_time_series_coverage(df: pd.DataFrame) -> dict:
             "partial_months": []
         }
 
-    observed_months = int(dates.dt.to_period("M").nunique())
+    start_date = dates.min()
 
-    missing_months = detect_missing_months(df)
-    partial_months = detect_partial_boundary_months(df)
+    end_date = dates.max()
 
-    missing_month_count = len(missing_months)
-    expected_months = observed_months + missing_month_count
+    observed_months = pd.PeriodIndex(
+        dates.dt.to_period("M").unique(),
+        freq="M"
+    )
 
-    coverage_rate = observed_months / expected_months * 100
+    expected_months = pd.period_range(
+        start=start_date.to_period("M"),
+        end=end_date.to_period("M"),
+        freq="M"
+    )
+
+    missing_months = (
+        expected_months
+        .difference(observed_months)
+        .astype(str)
+        .tolist()
+    )
+
+    partial_months = set()
+
+    if not start_date.is_month_start:
+
+        partial_months.add(
+            str(start_date.to_period("M"))
+        )
+
+    if not end_date.is_month_end:
+
+        partial_months.add(
+            str(end_date.to_period("M"))
+        )
+
+    partial_months = sorted(partial_months)
+
+    observed_month_count = len(observed_months)
+
+    expected_month_count = len(expected_months)
+
+    coverage_rate = round(
+        observed_month_count
+        / expected_month_count
+        * 100,
+        2
+    )
 
     return {
-        "start_date": dates.min().strftime("%Y-%m-%d"),
-        "end_date": dates.max().strftime("%Y-%m-%d"),
-        "observed_months": observed_months,
-        "expected_months": expected_months,
-        "missing_month_count": missing_month_count,
+        "start_date": start_date.strftime("%Y-%m-%d"),
+
+        "end_date": end_date.strftime("%Y-%m-%d"),
+
+        "observed_months": observed_month_count,
+
+        "expected_months": expected_month_count,
+
+        "missing_month_count": len(missing_months),
+
         "missing_months": missing_months,
-        "monthly_coverage_rate": round(float(coverage_rate), 2),
+
+        "monthly_coverage_rate": coverage_rate,
+
         "partial_month_count": len(partial_months),
+
         "partial_months": partial_months
     }
 
@@ -1199,3 +1513,273 @@ def calculate_monthly_growth_reliability(
             "IsComparable"
         ]
     ]
+
+def calculate_monthly_metrics(
+    df: pd.DataFrame,
+    *,
+    partial_months: list[str] | None = None
+) -> dict[str, pd.DataFrame]:
+    """
+    Ortak aylik gruplama uzerinden zaman serisi
+    metriklerini hesaplar.
+
+    Orijinal DataFrame'i degistirmez.
+    """
+
+    required_columns = [
+        "InvoiceDate",
+        "Invoice",
+        "Quantity",
+        "Price"
+    ]
+
+    for column in required_columns:
+        if column not in df.columns:
+            raise ValueError(
+                f"Missing required column: {column}"
+            )
+
+    monthly_df = df[required_columns].copy()
+
+    monthly_df["Month"] = (
+        pd.to_datetime(monthly_df["InvoiceDate"])
+        .dt.to_period("M")
+    )
+
+    monthly_df["Revenue"] = (
+        monthly_df["Quantity"]
+        * monthly_df["Price"]
+    )
+
+    monthly_metrics = (
+        monthly_df
+        .groupby("Month", as_index=False)
+        .agg(
+            Revenue=("Revenue", "sum"),
+            Orders=("Invoice", "nunique"),
+            Units=("Quantity", "sum")
+        )
+        .sort_values("Month")
+        .reset_index(drop=True)
+    )
+
+    monthly_metrics["AOV"] = (
+        monthly_metrics["Revenue"]
+        / monthly_metrics["Orders"].replace(
+            0, float("nan")
+        )
+    ).fillna(0.0).round(2)
+
+    previous_revenue = (
+        monthly_metrics["Revenue"].shift(1)
+    )
+
+    previous_month = (
+        monthly_metrics["Month"].shift(1)
+    )
+
+    consecutive_month = (
+        monthly_metrics["Month"]
+        == previous_month + 1
+    )
+
+    monthly_metrics["GrowthRate"] = (
+        (
+            monthly_metrics["Revenue"]
+            - previous_revenue
+        )
+        / previous_revenue.replace(
+            0, float("nan")
+        )
+        * 100
+    ).where(consecutive_month).round(2)
+
+    if partial_months is None:
+
+        partial_months = detect_partial_boundary_months(
+            df
+        )
+
+    partial_months = set(partial_months)
+
+    current_partial = (
+        monthly_metrics["Month"]
+        .astype(str)
+        .isin(partial_months)
+    )
+
+    previous_partial = (
+        previous_month
+        .astype(str)
+        .isin(partial_months)
+    )
+
+    monthly_metrics["GrowthStatus"] = np.select(
+        [
+            previous_month.isna(),
+            ~consecutive_month,
+            previous_revenue.eq(0),
+            current_partial | previous_partial
+        ],
+        [
+            "no_previous_month",
+            "missing_previous_month",
+            "zero_previous_revenue",
+            "partial_period"
+        ],
+        default="comparable"
+    )
+
+    monthly_metrics["IsComparable"] = (
+        monthly_metrics["GrowthStatus"]
+        == "comparable"
+    )
+
+    monthly_metrics["Revenue"] = (
+        monthly_metrics["Revenue"].round(2)
+    )
+
+    return {
+        "monthly_revenue": monthly_metrics[
+            ["Month", "Revenue"]
+        ].copy(),
+
+        "monthly_orders": monthly_metrics[
+            ["Month", "Orders"]
+        ].copy(),
+
+        "monthly_units_sold": monthly_metrics[
+            ["Month", "Units"]
+        ].copy(),
+
+        "monthly_aov": monthly_metrics[
+            ["Month", "AOV"]
+        ].copy(),
+
+        "monthly_revenue_growth": monthly_metrics[
+            [
+                "Month",
+                "GrowthRate",
+                "GrowthStatus",
+                "IsComparable"
+            ]
+        ].copy()
+    }
+
+def calculate_daily_metrics(
+    df: pd.DataFrame
+) -> dict[str, pd.DataFrame]:
+    """
+    Ortak gunluk gruplama uzerinden
+    gelir ve siparis metriklerini hesaplar.
+
+    Orijinal DataFrame'i degistirmez.
+    """
+
+    required_columns = [
+        "InvoiceDate",
+        "Invoice",
+        "Quantity",
+        "Price"
+    ]
+
+    for column in required_columns:
+        if column not in df.columns:
+            raise ValueError(
+                f"Missing required column: {column}"
+            )
+
+    daily_df = df[required_columns].copy()
+
+    daily_df["Date"] = (
+        pd.to_datetime(daily_df["InvoiceDate"])
+        .dt.normalize()
+    )
+
+    daily_df["Revenue"] = (
+        daily_df["Quantity"]
+        * daily_df["Price"]
+    )
+
+    daily_metrics = (
+        daily_df
+        .groupby("Date", as_index=False)
+        .agg(
+            Revenue=("Revenue", "sum"),
+            Orders=("Invoice", "nunique")
+        )
+        .sort_values("Date")
+        .reset_index(drop=True)
+    )
+
+    daily_metrics["Revenue"] = (
+        daily_metrics["Revenue"].round(2)
+    )
+
+    return {
+        "daily_revenue": daily_metrics[
+            ["Date", "Revenue"]
+        ].copy(),
+
+        "daily_orders": daily_metrics[
+            ["Date", "Orders"]
+        ].copy()
+    }
+
+def calculate_sales_metrics(
+    df: pd.DataFrame
+) -> dict[str, int | float]:
+    """
+    Temel satis metriklerini ortak
+    hesaplamalar uzerinden olusturur.
+
+    Tekrar eden hesaplamalari engeller.
+    Orijinal DataFrame'i degistirmez.
+    """
+
+    required_columns = [
+        "Invoice",
+        "Quantity",
+        "Price"
+    ]
+
+    for column in required_columns:
+        if column not in df.columns:
+            raise ValueError(
+                f"Missing required column: {column}"
+            )
+
+    total_revenue = calculate_total_revenue(df)
+
+    total_orders = calculate_total_orders(df)
+
+    total_units_sold = calculate_total_units_sold(df)
+
+    if total_orders == 0:
+
+        average_order_value = 0.0
+
+        average_items_per_order = 0.0
+
+    else:
+
+        average_order_value = (
+            total_revenue / total_orders
+        )
+
+        average_items_per_order = round(
+            total_units_sold / total_orders,
+            2
+        )
+
+    return {
+        "total_revenue": total_revenue,
+
+        "total_orders": total_orders,
+
+        "total_units_sold": total_units_sold,
+
+        "average_order_value": average_order_value,
+
+        "average_items_per_order": average_items_per_order
+    }
