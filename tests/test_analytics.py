@@ -35,7 +35,9 @@ from backend.analytics import (
     calculate_customer_revenue_coverage,
     detect_missing_months,
     calculate_time_series_coverage,
-    detect_partial_boundary_months
+    detect_partial_boundary_months,
+    calculate_monthly_growth_reliability,
+    calculate_product_rankings
 )
 
 
@@ -436,13 +438,15 @@ def test_generate_sales_summary_schema():
     }
     
     expected_coverage_keys = {
-        "start_date",
+    "start_date",
         "end_date",
         "observed_months",
         "expected_months",
         "missing_month_count",
         "missing_months",
         "monthly_coverage_rate",
+        "partial_month_count",
+        "partial_months"
     }
 
     assert set(
@@ -480,6 +484,7 @@ def test_generate_sales_summary_schema():
     assert isinstance(summary["customer_data_coverage"], float)
     assert isinstance(summary["customer_revenue_coverage"], float)
     assert isinstance(summary["time_series_coverage"], dict)
+    assert set(summary["time_series_coverage"].keys()) == expected_coverage_keys
     
 def test_generate_sales_summary_missing_price_column():
 
@@ -4578,9 +4583,24 @@ def test_generate_sales_summary_monthly_revenue_growth():
     summary = generate_sales_summary(df)
 
     expected = [
-        {"Month": "2009-12", "GrowthRate": None},
-        {"Month": "2010-01", "GrowthRate": 50.0},
-        {"Month": "2010-02", "GrowthRate": -20.0}
+        {
+            "Month": "2009-12",
+            "GrowthRate": None,
+            "GrowthStatus": "no_previous_month",
+            "IsComparable": False
+        },
+        {
+            "Month": "2010-01",
+            "GrowthRate": 50.0,
+            "GrowthStatus": "comparable",
+            "IsComparable": True
+        },
+        {
+            "Month": "2010-02",
+            "GrowthRate": -20.0,
+            "GrowthStatus": "partial_period",
+            "IsComparable": False
+        }
     ]
 
     assert summary["monthly_revenue_growth"] == expected
@@ -4616,9 +4636,24 @@ def test_generate_sales_summary_monthly_revenue_growth_json_serializable():
     restored_summary = json.loads(json_output)
 
     expected = [
-        {"Month": "2009-12", "GrowthRate": None},
-        {"Month": "2010-01", "GrowthRate": 50.0},
-        {"Month": "2010-02", "GrowthRate": 0.0}
+        {
+            "Month": "2009-12",
+            "GrowthRate": None,
+            "GrowthStatus": "no_previous_month",
+            "IsComparable": False
+        },
+        {
+            "Month": "2010-01",
+            "GrowthRate": 50.0,
+            "GrowthStatus": "comparable",
+            "IsComparable": True
+        },
+        {
+            "Month": "2010-02",
+            "GrowthRate": 0.0,
+            "GrowthStatus": "partial_period",
+            "IsComparable": False
+        }
     ]
 
     assert restored_summary["monthly_revenue_growth"] == expected
@@ -4639,7 +4674,6 @@ def test_top_revenue_products_rounding():
         1.23, 0.70
     ]
 
-
 @pytest.mark.parametrize(
     "function",
     [
@@ -4648,6 +4682,7 @@ def test_top_revenue_products_rounding():
         get_top_revenue_customers,
     ],
 )
+
 @pytest.mark.parametrize(
     "top_n",
     [1.5, "5", True, False, None],
@@ -5838,6 +5873,8 @@ def test_time_series_coverage_no_valid_dates(dates):
         "missing_month_count": 0,
         "missing_months": [],
         "monthly_coverage_rate": 0.0,
+        "partial_month_count": 0,
+        "partial_months": []
     }
 
 
@@ -5956,6 +5993,8 @@ def test_sales_summary_time_series_coverage(
         "missing_month_count": 1,
         "missing_months": ["2010-02"],
         "monthly_coverage_rate": 75.0,
+        "partial_month_count": 2,
+        "partial_months": ["2010-01", "2010-04"]
     }
 
 
@@ -5990,6 +6029,8 @@ def test_sales_summary_time_series_coverage_empty(
         "missing_month_count": 0,
         "missing_months": [],
         "monthly_coverage_rate": 0.0,
+        "partial_month_count": 0,
+        "partial_months": []
     }
 
 
@@ -6032,15 +6073,21 @@ def test_sales_summary_growth_with_missing_month(
         {
             "Month": "2010-01",
             "GrowthRate": None,
+            "GrowthStatus": "no_previous_month",
+            "IsComparable": False
         },
         {
             "Month": "2010-03",
             "GrowthRate": None,
+            "GrowthStatus": "missing_previous_month",
+            "IsComparable": False
         },
         {
             "Month": "2010-04",
             "GrowthRate": 125.0,
-        },
+            "GrowthStatus": "partial_period",
+            "IsComparable": False
+        }
     ]
 
 
@@ -6201,3 +6248,561 @@ def test_partial_boundary_months_json():
     )
 
     assert restored == ["2010-01", "2010-03"]
+@pytest.mark.parametrize(
+    "dates, expected",
+    [
+        (["2010-01-01", "2010-03-31"], []),
+        (["2010-01-05", "2010-03-31"], ["2010-01"]),
+        (["2010-01-01", "2010-03-15"], ["2010-03"]),
+        (["2010-01-05", "2010-03-15"], ["2010-01", "2010-03"]),
+        (["2010-01-05", "2010-01-15"], ["2010-01"]),
+        (["2009-12-01", "2010-12-09"], ["2010-12"])
+    ]
+)
+def test_time_series_partial_month_coverage(dates, expected):
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime(dates)
+    })
+
+    coverage = calculate_time_series_coverage(df)
+
+    assert coverage["partial_months"] == expected
+    assert coverage["partial_month_count"] == len(expected)
+
+    assert isinstance(coverage["partial_month_count"], int)
+    assert isinstance(coverage["partial_months"], list)
+
+
+def test_time_series_partial_missing_consistency():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-05",
+            "2010-03-15"
+        ])
+    })
+
+    coverage = calculate_time_series_coverage(df)
+
+    assert coverage["missing_months"] == ["2010-02"]
+    assert coverage["partial_months"] == ["2010-01", "2010-03"]
+
+    assert set(coverage["missing_months"]).isdisjoint(
+        coverage["partial_months"]
+    )
+
+
+def test_sales_summary_partial_months(time_series_sales_data):
+    summary = generate_sales_summary(time_series_sales_data)
+
+    coverage = summary["time_series_coverage"]
+
+    assert coverage["partial_month_count"] == 2
+    assert coverage["partial_months"] == ["2010-01", "2010-04"]
+
+
+def test_sales_summary_partial_months_json(time_series_sales_data):
+    summary = generate_sales_summary(time_series_sales_data)
+
+    serialized = json.dumps(summary, allow_nan=False)
+    restored = json.loads(serialized)
+
+    coverage = restored["time_series_coverage"]
+
+    assert coverage["partial_month_count"] == 2
+    assert coverage["partial_months"] == ["2010-01", "2010-04"]
+
+@pytest.mark.parametrize(
+    "dates, prices, expected",
+    [
+        (
+            ["2010-01-01", "2010-02-28"],
+            [100.0, 200.0],
+            ["no_previous_month", "comparable"]
+        ),
+        (
+            ["2010-01-01", "2010-02-15"],
+            [100.0, 200.0],
+            ["no_previous_month", "partial_period"]
+        ),
+        (
+            ["2010-01-05", "2010-02-28"],
+            [100.0, 200.0],
+            ["no_previous_month", "partial_period"]
+        ),
+        (
+            ["2010-01-05", "2010-02-15"],
+            [100.0, 200.0],
+            ["no_previous_month", "partial_period"]
+        ),
+        (
+            ["2010-01-01", "2010-03-31"],
+            [100.0, 200.0],
+            ["no_previous_month", "missing_previous_month"]
+        ),
+        (
+            ["2010-01-01", "2010-02-28"],
+            [0.0, 200.0],
+            ["no_previous_month", "zero_previous_revenue"]
+        ),
+        (
+            ["2010-01-15"],
+            [100.0],
+            ["no_previous_month"]
+        ),
+        (
+            ["2009-12-01", "2010-01-31"],
+            [100.0, 200.0],
+            ["no_previous_month", "comparable"]
+        ),
+        (
+            ["2012-01-01", "2012-02-29"],
+            [100.0, 200.0],
+            ["no_previous_month", "comparable"]
+        ),
+        (
+            ["2010-01-05", "2010-02-15", "2010-03-31"],
+            [100.0, 200.0, 300.0],
+            ["no_previous_month", "partial_period", "comparable"]
+        ),
+        (
+            ["2010-01-01", "2010-02-28"],
+            [100.0, 100.0],
+            ["no_previous_month", "comparable"]
+        ),
+        (
+            ["2010-01-05", "2010-03-15"],
+            [100.0, 200.0],
+            ["no_previous_month", "missing_previous_month"]
+        ),
+        (
+            ["2010-01-05", "2010-02-15"],
+            [0.0, 200.0],
+            ["no_previous_month", "zero_previous_revenue"]
+        )
+    ]
+)
+def test_monthly_growth_reliability_status(
+    dates,
+    prices,
+    expected
+):
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime(dates),
+        "Quantity": [1] * len(dates),
+        "Price": prices
+    })
+
+    result = calculate_monthly_growth_reliability(df)
+
+    assert result["GrowthStatus"].tolist() == expected
+
+    assert result["IsComparable"].tolist() == [
+        status == "comparable"
+        for status in expected
+    ]
+
+def test_monthly_growth_reliability_preserves_growth():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            "2010-02-15"
+        ]),
+        "Quantity": [1, 1],
+        "Price": [100.0, 200.0]
+    })
+
+    original = calculate_monthly_revenue_growth(df)
+
+    result = calculate_monthly_growth_reliability(df)
+
+    pd.testing.assert_frame_equal(
+        result[["Month", "GrowthRate"]],
+        original
+    )
+
+    assert result.iloc[1]["GrowthRate"] == 100.0
+    assert result.iloc[1]["GrowthStatus"] == "partial_period"
+    assert not result.iloc[1]["IsComparable"]
+
+def test_monthly_growth_reliability_empty():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.Series(dtype="datetime64[ns]"),
+        "Quantity": pd.Series(dtype="int64"),
+        "Price": pd.Series(dtype="float64")
+    })
+
+    result = calculate_monthly_growth_reliability(df)
+
+    assert result.empty
+
+    assert result.columns.tolist() == [
+        "Month",
+        "GrowthRate",
+        "GrowthStatus",
+        "IsComparable"
+    ]
+def test_monthly_growth_reliability_missing_dates():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            None,
+            "2010-02-28"
+        ]),
+        "Quantity": [1, 1, 1],
+        "Price": [100.0, 500.0, 200.0]
+    })
+
+    result = calculate_monthly_growth_reliability(df)
+
+    assert len(result) == 2
+
+    assert result["GrowthStatus"].tolist() == [
+        "no_previous_month",
+        "comparable"
+    ]
+
+    assert result.iloc[1]["GrowthRate"] == 100.0
+
+@pytest.mark.parametrize(
+    "missing_column",
+    ["InvoiceDate", "Quantity", "Price"]
+)
+def test_monthly_growth_reliability_missing_column(
+    missing_column
+):
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime(["2010-01-01"]),
+        "Quantity": [1],
+        "Price": [100.0]
+    })
+
+    df = df.drop(columns=[missing_column])
+
+    with pytest.raises(ValueError, match=missing_column):
+        calculate_monthly_growth_reliability(df)
+
+def test_monthly_growth_reliability_no_mutation():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            "2010-02-15"
+        ]),
+        "Quantity": [1, 2],
+        "Price": [100.0, 200.0]
+    })
+
+    original = df.copy(deep=True)
+
+    calculate_monthly_growth_reliability(df)
+
+    pd.testing.assert_frame_equal(df, original)
+
+def test_monthly_growth_reliability_schema():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            "2010-02-28"
+        ]),
+        "Quantity": [1, 1],
+        "Price": [100.0, 200.0]
+    })
+
+    result = calculate_monthly_growth_reliability(df)
+
+    assert result.columns.tolist() == [
+        "Month",
+        "GrowthRate",
+        "GrowthStatus",
+        "IsComparable"
+    ]
+
+    assert pd.api.types.is_bool_dtype(
+        result["IsComparable"]
+    )
+
+    assert pd.api.types.is_numeric_dtype(
+        result["GrowthRate"]
+    )
+
+    assert all(
+        isinstance(status, str)
+        for status in result["GrowthStatus"]
+    )                                        
+    
+def test_monthly_growth_reliability_missing_dates():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            None,
+            "2010-02-28"
+        ]),
+        "Quantity": [1, 1, 1],
+        "Price": [100.0, 500.0, 200.0]
+    })
+
+    result = calculate_monthly_growth_reliability(df)
+
+    assert len(result) == 2
+
+    assert result["GrowthStatus"].tolist() == [
+        "no_previous_month",
+        "comparable"
+    ]
+
+    assert result.iloc[1]["GrowthRate"] == 100.0
+
+def test_monthly_growth_reliability_unsorted_dates():
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2010-02-28",
+            "2010-01-01"
+        ]),
+        "Quantity": [1, 1],
+        "Price": [200.0, 100.0]
+    })
+
+    result = calculate_monthly_growth_reliability(df)
+
+    assert result["Month"].astype(str).tolist() == [
+        "2010-01",
+        "2010-02"
+    ]
+
+    assert result["GrowthStatus"].tolist() == [
+        "no_previous_month",
+        "comparable"
+    ]
+
+def test_sales_summary_growth_reliability_schema(
+    time_series_sales_data
+):
+    summary = generate_sales_summary(time_series_sales_data)
+
+    expected_keys = {
+        "Month",
+        "GrowthRate",
+        "GrowthStatus",
+        "IsComparable"
+    }
+
+    for record in summary["monthly_revenue_growth"]:
+        assert set(record.keys()) == expected_keys
+
+        assert isinstance(record["Month"], str)
+        assert isinstance(record["GrowthStatus"], str)
+        assert isinstance(record["IsComparable"], bool)
+
+        assert (
+            record["GrowthRate"] is None
+            or isinstance(record["GrowthRate"], (int, float))
+        )
+ 
+def test_sales_summary_growth_reliability_consistency(
+    time_series_sales_data
+):
+    summary = generate_sales_summary(time_series_sales_data)
+
+    valid_statuses = {
+        "no_previous_month",
+        "missing_previous_month",
+        "zero_previous_revenue",
+        "partial_period",
+        "comparable"
+    }
+
+    for record in summary["monthly_revenue_growth"]:
+        assert record["GrowthStatus"] in valid_statuses
+
+        assert record["IsComparable"] == (
+            record["GrowthStatus"] == "comparable"
+        )
+
+        if record["IsComparable"]:
+            assert record["GrowthRate"] is not None     
+            
+def test_sales_summary_growth_partial_coverage_consistency(
+    time_series_sales_data
+):
+    summary = generate_sales_summary(time_series_sales_data)
+
+    partial_months = set(
+        summary["time_series_coverage"]["partial_months"]
+    )
+
+    growth = summary["monthly_revenue_growth"]
+
+    for index, record in enumerate(growth):
+        current_month = record["Month"]
+
+        previous_month = (
+            growth[index - 1]["Month"]
+            if index > 0
+            else None
+        )
+
+        if (
+            current_month in partial_months
+            or previous_month in partial_months
+        ):
+            assert record["IsComparable"] is False
+
+def test_sales_summary_growth_reliability_empty(
+    time_series_sales_data
+):
+    df = time_series_sales_data.iloc[0:0].copy()
+
+    summary = generate_sales_summary(df)
+
+    assert summary["monthly_revenue_growth"] == []                           
+
+def test_sales_summary_growth_reliability_function_consistency(
+    time_series_sales_data
+):
+    result = calculate_monthly_growth_reliability(
+        time_series_sales_data
+    )
+
+    result["Month"] = result["Month"].astype(str)
+
+    expected = dataframe_to_records(result)
+
+    summary = generate_sales_summary(time_series_sales_data)
+
+    assert summary["monthly_revenue_growth"] == expected
+
+def test_sales_summary_growth_reliability_json_types(
+    time_series_sales_data
+):
+    summary = generate_sales_summary(time_series_sales_data)
+
+    serialized = json.dumps(summary, allow_nan=False)
+
+    restored = json.loads(serialized)
+
+    growth = restored["monthly_revenue_growth"]
+
+    assert growth[0]["GrowthRate"] is None
+    assert growth[0]["IsComparable"] is False
+
+    assert growth[1]["GrowthStatus"] == "missing_previous_month"
+    assert growth[1]["GrowthRate"] is None
+
+    assert growth[2]["GrowthRate"] == 125.0
+    assert growth[2]["GrowthStatus"] == "partial_period"
+    assert growth[2]["IsComparable"] is False
+
+    assert restored == summary
+
+@pytest.mark.parametrize("top_n", [1, 2, 10])
+def test_product_rankings_consistency(top_n):
+
+    df = pd.DataFrame({
+        "StockCode": ["A01", "A01", "B02", "C03", "POST"],
+        "Description": [
+            "Kalem", "Kalem Yeni", "Defter",
+            "Silgi", "Postage"
+        ],
+        "Quantity": [5, 3, 2, 4, 100],
+        "Price": [10.0, 10.0, 100.0, 5.0, 100.0]
+    })
+
+    result = calculate_product_rankings(df, top_n=top_n)
+
+    pd.testing.assert_frame_equal(
+        result["top_selling_products"],
+        get_top_selling_products(df, top_n=top_n)
+    )
+
+    pd.testing.assert_frame_equal(
+        result["top_revenue_products"],
+        get_top_revenue_products(df, top_n=top_n)
+    )    
+    
+@pytest.mark.parametrize(
+    "top_n",
+    [0, -1, 1.5, "10", True]
+)
+def test_product_rankings_invalid_top_n(top_n):
+
+    df = pd.DataFrame({
+        "StockCode": ["A01"],
+        "Description": ["Kalem"],
+        "Quantity": [5],
+        "Price": [10.0]
+    })
+
+    with pytest.raises(ValueError, match="top_n"):
+        calculate_product_rankings(df, top_n=top_n)
+        
+@pytest.mark.parametrize(
+    "missing_column",
+    ["StockCode", "Description", "Quantity", "Price"]
+)
+def test_product_rankings_missing_column(missing_column):
+
+    df = pd.DataFrame({
+        "StockCode": ["A01"],
+        "Description": ["Kalem"],
+        "Quantity": [5],
+        "Price": [10.0]
+    })
+
+    df = df.drop(columns=[missing_column])
+
+    with pytest.raises(ValueError, match=missing_column):
+        calculate_product_rankings(df)
+        
+def test_product_rankings_no_mutation():
+
+    df = pd.DataFrame({
+        "StockCode": ["A01", "POST"],
+        "Description": ["Kalem", "Postage"],
+        "Quantity": [5, 10],
+        "Price": [10.0, 20.0]
+    })
+
+    original_df = df.copy(deep=True)
+
+    calculate_product_rankings(df)
+
+    pd.testing.assert_frame_equal(df, original_df)
+    
+def test_product_rankings_empty():
+
+    df = pd.DataFrame({
+        "StockCode": pd.Series(dtype="string"),
+        "Description": pd.Series(dtype="string"),
+        "Quantity": pd.Series(dtype="int64"),
+        "Price": pd.Series(dtype="float64")
+    })
+
+    result = calculate_product_rankings(df)
+
+    assert result["top_selling_products"].empty
+    assert result["top_revenue_products"].empty
+
+    assert result["top_selling_products"].columns.tolist() == [
+        "StockCode", "Description", "Quantity"
+    ]
+
+    assert result["top_revenue_products"].columns.tolist() == [
+        "StockCode", "Description", "Revenue"
+    ]
+
+def test_product_rankings_revenue_precision():
+
+    df = pd.DataFrame({
+        "StockCode": ["A01", "B02"],
+        "Description": ["Kalem", "Defter"],
+        "Quantity": [1, 1],
+        "Price": [10.001, 10.004]
+    })
+
+    result = calculate_product_rankings(df, top_n=1)
+
+    top_revenue = result["top_revenue_products"]
+
+    assert top_revenue.iloc[0]["StockCode"] == "B02"
+    assert top_revenue.iloc[0]["Revenue"] == 10.0
+
+    

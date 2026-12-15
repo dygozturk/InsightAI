@@ -1,4 +1,5 @@
 import pandas as pd
+import numpy as np
 
 NON_PRODUCT_CODES = frozenset({
     "POST",
@@ -265,7 +266,96 @@ def get_top_revenue_products(
         ["StockCode", "Description", "Revenue"]
     ]
 
+def calculate_product_rankings(
+    df: pd.DataFrame,
+    top_n: int = 10
+) -> dict[str, pd.DataFrame]:
+    """
+    Ortak urun hazirligi uzerinden miktar ve
+    gelir bazli urun siralamalarini hesaplar.
 
+    Orijinal DataFrame'i degistirmez.
+    """
+
+    required_columns = [
+        "StockCode",
+        "Description",
+        "Quantity",
+        "Price"
+    ]
+
+    for column in required_columns:
+        if column not in df.columns:
+            raise ValueError(
+                f"Missing required column: {column}"
+            )
+
+    if (
+        not isinstance(top_n, int)
+        or isinstance(top_n, bool)
+        or top_n <= 0
+    ):
+        raise ValueError(
+            "top_n must be greater than 0"
+        )
+
+    product_df = filter_product_records(df)
+
+    product_descriptions = get_product_descriptions(
+        product_df
+    )
+
+    product_df["Revenue"] = (
+        product_df["Quantity"] * product_df["Price"]
+    )
+
+    product_metrics = (
+        product_df
+        .groupby("StockCode", as_index=False)
+        .agg({
+            "Quantity": "sum",
+            "Revenue": "sum"
+        })
+    )
+
+    top_selling = (
+        product_metrics[["StockCode", "Quantity"]]
+        .sort_values("Quantity", ascending=False)
+        .head(top_n)
+        .reset_index(drop=True)
+    )
+
+    top_revenue = (
+        product_metrics[["StockCode", "Revenue"]]
+        .sort_values("Revenue", ascending=False)
+        .head(top_n)
+        .reset_index(drop=True)
+    )
+
+    top_revenue["Revenue"] = (
+        top_revenue["Revenue"].round(2)
+    )
+
+    top_selling = top_selling.merge(
+        product_descriptions,
+        on="StockCode",
+        how="left"
+    )
+
+    top_revenue = top_revenue.merge(
+        product_descriptions,
+        on="StockCode",
+        how="left"
+    )
+
+    return {
+        "top_selling_products": top_selling[
+            ["StockCode", "Description", "Quantity"]
+        ],
+        "top_revenue_products": top_revenue[
+            ["StockCode", "Description", "Revenue"]
+        ]
+    }
 
 def generate_sales_summary(df: pd.DataFrame) -> dict:
     """
@@ -315,9 +405,9 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
     monthly_units_sold = calculate_monthly_units_sold(df)
     monthly_units_sold["Month"] = (monthly_units_sold["Month"].astype(str))
 
-    monthly_revenue_growth = calculate_monthly_revenue_growth(df)
+    monthly_revenue_growth = calculate_monthly_growth_reliability(df)
     monthly_revenue_growth["Month"] = (
-        monthly_revenue_growth["Month"].astype(str)
+    monthly_revenue_growth["Month"].astype(str)
     )
 
     customer_data_coverage = (
@@ -711,8 +801,6 @@ def calculate_monthly_revenue(
 
     return monthly_revenue
 
-    return monthly_revenue
-
 def calculate_monthly_orders(
     df: pd.DataFrame
 ) -> pd.DataFrame:
@@ -969,22 +1057,13 @@ def detect_missing_months(
 
     return missing_months.astype(str).tolist()
 
-def calculate_time_series_coverage(
-    df: pd.DataFrame
-) -> dict:
-    """
-    Veri setinin tarih araligini ve
-    aylik donem kapsama bilgilerini hesaplar.
-    """
+def calculate_time_series_coverage(df: pd.DataFrame) -> dict:
+    """Zaman serisinin aylik kapsama durumunu hesaplar."""
 
     if "InvoiceDate" not in df.columns:
-        raise ValueError(
-            "Missing required column: InvoiceDate"
-        )
+        raise ValueError("Missing required column: InvoiceDate")
 
-    dates = pd.to_datetime(
-        df["InvoiceDate"]
-    ).dropna()
+    dates = pd.to_datetime(df["InvoiceDate"]).dropna()
 
     if dates.empty:
         return {
@@ -995,23 +1074,19 @@ def calculate_time_series_coverage(
             "missing_month_count": 0,
             "missing_months": [],
             "monthly_coverage_rate": 0.0,
+            "partial_month_count": 0,
+            "partial_months": []
         }
 
-    observed_months = int(
-        dates.dt.to_period("M").nunique()
-    )
+    observed_months = int(dates.dt.to_period("M").nunique())
 
     missing_months = detect_missing_months(df)
+    partial_months = detect_partial_boundary_months(df)
 
     missing_month_count = len(missing_months)
+    expected_months = observed_months + missing_month_count
 
-    expected_months = (
-        observed_months + missing_month_count
-    )
-
-    coverage_rate = (
-        observed_months / expected_months
-    ) * 100
+    coverage_rate = observed_months / expected_months * 100
 
     return {
         "start_date": dates.min().strftime("%Y-%m-%d"),
@@ -1020,9 +1095,9 @@ def calculate_time_series_coverage(
         "expected_months": expected_months,
         "missing_month_count": missing_month_count,
         "missing_months": missing_months,
-        "monthly_coverage_rate": round(
-            float(coverage_rate), 2
-        ),
+        "monthly_coverage_rate": round(float(coverage_rate), 2),
+        "partial_month_count": len(partial_months),
+        "partial_months": partial_months
     }
 
 def detect_partial_boundary_months(
@@ -1061,3 +1136,66 @@ def detect_partial_boundary_months(
         )
 
     return sorted(partial_months)
+def calculate_monthly_growth_reliability(
+    df: pd.DataFrame
+) -> pd.DataFrame:
+    """Aylik gelir buyume oranlarinin karsilastirilabilirligini degerlendirir."""
+
+    monthly_growth = calculate_monthly_revenue_growth(df)
+
+    monthly_revenue = calculate_monthly_revenue(
+        df,
+        round_result=False
+    )
+
+    partial_months = set(
+        detect_partial_boundary_months(df)
+    )
+
+    previous_month = monthly_growth["Month"].shift(1)
+    previous_revenue = monthly_revenue["Revenue"].shift(1)
+
+    consecutive_month = (
+        monthly_growth["Month"] == previous_month + 1
+    )
+
+    current_partial = (
+        monthly_growth["Month"]
+        .astype(str)
+        .isin(partial_months)
+    )
+
+    previous_partial = (
+        previous_month
+        .astype(str)
+        .isin(partial_months)
+    )
+
+    monthly_growth["GrowthStatus"] = np.select(
+        [
+            previous_month.isna(),
+            ~consecutive_month,
+            previous_revenue.eq(0),
+            current_partial | previous_partial
+        ],
+        [
+            "no_previous_month",
+            "missing_previous_month",
+            "zero_previous_revenue",
+            "partial_period"
+        ],
+        default="comparable"
+    )
+
+    monthly_growth["IsComparable"] = (
+        monthly_growth["GrowthStatus"] == "comparable"
+    )
+
+    return monthly_growth[
+        [
+            "Month",
+            "GrowthRate",
+            "GrowthStatus",
+            "IsComparable"
+        ]
+    ]

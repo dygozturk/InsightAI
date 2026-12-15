@@ -4,7 +4,7 @@
 ![Python](https://img.shields.io/badge/Python-3.12.1-3776AB?logo=python&logoColor=white)
 ![Pandas](https://img.shields.io/badge/Pandas-3.1.0-150458?logo=pandas&logoColor=white)
 ![NumPy](https://img.shields.io/badge/NumPy-Data%20Processing-013243?logo=numpy&logoColor=white)
-![Pytest](https://img.shields.io/badge/Tests-277%20Passed-success?logo=pytest)
+![Pytest](https://img.shields.io/badge/Tests-584%20Passed-success?logo=pytest)
 ![Analytics](https://img.shields.io/badge/Analytics-23%20Metrics-blue)
 ![Status](https://img.shields.io/badge/Status-In%20Development-orange)
 

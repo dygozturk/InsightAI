@@ -6,11 +6,7 @@ from backend.data_validation import validate_retail_dataset
 import pandas as pd
 
 from backend.analytics import (
-    calculate_total_revenue,
-    calculate_average_order_value,
-    calculate_total_orders,
     get_top_selling_products,
-    get_top_revenue_products,
     generate_sales_summary
 )
 from backend.data_loader import (
@@ -77,7 +73,7 @@ def main(sample_size=1000):
     load_start_time = perf_counter()
     
     sample_df = load_dataset(
-        file_path=excel_file,
+        file_path=DATA_PATH,
         sheet_name="Year 2009-2010",
         nrows=sample_size,
         dtype=RETAIL_DTYPES,
@@ -265,13 +261,13 @@ def main(sample_size=1000):
 
 
 
-    total_revenue = calculate_total_revenue(cleaned_df)
+    total_revenue = sales_summary["total_revenue"]
     print(f"Toplam satis geliri: {total_revenue:,.2f}")
     
-    average_order_value = calculate_average_order_value(cleaned_df)
+    average_order_value = sales_summary["average_order_value"]
     print(f"Ortalama siparis tutari (AOV): {average_order_value:,.2f}")
     
-    total_orders = calculate_total_orders(cleaned_df)
+    total_orders = sales_summary["total_orders"]
     print(f"Toplam benzersiz siparis sayisi: {total_orders}")
     
     print(
@@ -380,19 +376,38 @@ def main(sample_size=1000):
         )
 
     print("\n--- MONTHLY REVENUE GROWTH ---")
+    growth_status_labels = {
+        "no_previous_month": "No previous month",
+        "missing_previous_month": "Missing previous month",
+        "zero_previous_revenue": "Zero previous revenue",
+        "partial_period": "Potentially partial period",
+        "comparable": "Comparable"
+    }
 
     for record in sales_summary["monthly_revenue_growth"]:
-
+        month = record["Month"]
         growth_rate = record["GrowthRate"]
+        growth_status = record["GrowthStatus"]
+        is_comparable = record["IsComparable"]
 
-        if growth_rate is None:
-            print(f"{record['Month']}: N/A")
-        else:
-            print(
-                f"{record['Month']}: "
-                f"{growth_rate:+.2f}%"
-            )
-    
+        growth_text = (
+            "N/A"
+            if growth_rate is None
+            else f"{growth_rate:.2f}%"
+        )
+
+        status_text = growth_status_labels[growth_status]
+
+        comparable_text = (
+            "Yes" if is_comparable else "No"
+        )
+
+        print(
+            f"{month}: {growth_text} | "
+            f"Status: {status_text} | "
+            f"Comparable: {comparable_text}"
+        )
+
     print("\n--- CUSTOMER DATA COVERAGE ---")
 
     print(
@@ -438,7 +453,18 @@ def main(sample_size=1000):
         f"Monthly Coverage Rate: "
         f"{coverage['monthly_coverage_rate']:.2f}%"
     )
+    print(
+        f"Partial Month Count: "
+        f"{coverage['partial_month_count']}"
+    )
 
+    partial_months_text = (
+        ", ".join(coverage["partial_months"])
+        or "None"
+    )
+
+    print(f"Partial Months: {partial_months_text}")
+    
     print("\n--- EN COK SATILAN 10 URUN ---")
     top_products = get_top_selling_products(
         cleaned_df,
@@ -448,9 +474,9 @@ def main(sample_size=1000):
     print(top_products.to_string(index=False))
 
     # En yuksek gelir getiren 10 urun
-    top_revenue_products = get_top_revenue_products(
-        cleaned_df,
-        top_n=10
+    top_revenue_products = pd.DataFrame(
+        sales_summary["top_revenue_products"],
+        columns=["StockCode", "Description", "Revenue"]
     )
 
     print("\n--- TOP 10 REVENUE PRODUCTS ---")
