@@ -387,3 +387,250 @@ def test_cli_help_argument():
     assert result.returncode == 0
     assert "--sample-size" in result.stdout
     assert "--full" in result.stdout
+
+@pytest.fixture
+def cli_alias_dataset(cli_dataset):
+    df = pd.read_excel(
+        cli_dataset,
+        sheet_name="Year 2009-2010",
+        dtype=str,
+    )
+
+    df = df.rename(columns={
+        "Invoice": "Order ID",
+        "StockCode": "SKU",
+        "Description": "Product Name",
+        "Quantity": "Qty",
+        "InvoiceDate": "Order Date",
+        "Price": "Unit Price",
+        "Customer ID": "Customer Code",
+        "Country": "Country Name",
+    })
+
+    df.to_excel(
+        cli_dataset,
+        sheet_name="Year 2009-2010",
+        index=False,
+    )
+
+    return cli_dataset
+
+
+@pytest.mark.parametrize(
+    "sample_size, filename, expected_rows",
+    [
+        (1000, "data_quality_report.json", 5),
+        (2, "data_quality_report_2.json", 2),
+        (None, "data_quality_report_full.json", 5),
+    ],
+)
+def test_cli_alias_report_creation(
+    cli_alias_dataset,
+    tmp_path,
+    sample_size,
+    filename,
+    expected_rows,
+):
+    cli_module.main(sample_size=sample_size)
+
+    report_path = tmp_path / "reports" / filename
+
+    assert report_path.is_file()
+
+    report = json.loads(
+        report_path.read_text(encoding="utf-8")
+    )
+
+    assert report["metadata"]["sample_size"] == expected_rows
+    assert report["cleaning_metrics"]["raw_rows"] == expected_rows
+    assert len(report["sales_metrics"]) == 27
+
+
+@pytest.mark.parametrize(
+    "sample_size, filename",
+    [
+        (1000, "data_quality_report.json"),
+        (2, "data_quality_report_2.json"),
+        (None, "data_quality_report_full.json"),
+    ],
+)
+def test_cli_alias_service_parity(
+    cli_alias_dataset,
+    tmp_path,
+    sample_size,
+    filename,
+):
+    cli_module.main(sample_size=sample_size)
+
+    actual = json.loads(
+        (tmp_path / "reports" / filename)
+        .read_text(encoding="utf-8")
+    )
+
+    expected = analyze_file(
+        cli_alias_dataset,
+        sheet_name="Year 2009-2010",
+        nrows=sample_size,
+    )
+
+    for section in (
+        "quality_metrics",
+        "cleaning_metrics",
+        "sales_metrics",
+    ):
+        assert actual[section] == expected[section]
+
+
+def test_cli_alias_expected_metrics(
+    cli_alias_dataset,
+    tmp_path,
+):
+    cli_module.main()
+
+    report = json.loads(
+        (
+            tmp_path
+            / "reports"
+            / "data_quality_report.json"
+        ).read_text(encoding="utf-8")
+    )
+
+    cleaning = report["cleaning_metrics"]
+    sales = report["sales_metrics"]
+
+    assert cleaning["raw_rows"] == 5
+    assert cleaning["cleaned_rows"] == 3
+    assert cleaning["removed_rows"] == 2
+    assert cleaning["retention_rate"] == 60.0
+
+    assert sales["total_revenue"] == 100.0
+    assert sales["total_orders"] == 3
+    assert sales["total_units_sold"] == 6
+    assert sales["total_customers"] == 3
+    assert sales["average_order_value"] == 33.33
+
+
+def test_cli_alias_strict_json(
+    cli_alias_dataset,
+    tmp_path,
+):
+    cli_module.main()
+
+    report = json.loads(
+        (
+            tmp_path
+            / "reports"
+            / "data_quality_report.json"
+        ).read_text(encoding="utf-8")
+    )
+
+    assert set(report) == {
+        "metadata",
+        "quality_metrics",
+        "cleaning_metrics",
+        "sales_metrics",
+    }
+
+    json.dumps(report, allow_nan=False)
+
+
+def test_cli_alias_preserves_source(
+    cli_alias_dataset,
+):
+    original = cli_alias_dataset.read_bytes()
+
+    cli_module.main()
+
+    assert cli_alias_dataset.read_bytes() == original
+
+
+def test_cli_alias_output(
+    cli_alias_dataset,
+    capsys,
+):
+    cli_module.main()
+
+    captured = capsys.readouterr()
+
+    assert "Veri dogrulama basarili!" in captured.out
+    assert "Toplam satis geliri: 100.00" in captured.out
+    assert "Toplam benzersiz siparis sayisi: 3" in captured.out
+    assert "--- PERFORMANCE SUMMARY ---" in captured.out
+    assert captured.err == ""
+
+
+def test_cli_alias_preserves_leading_zeros(
+    cli_alias_dataset,
+    monkeypatch,
+):
+    df = pd.read_excel(
+        cli_alias_dataset,
+        dtype=str,
+    )
+
+    df["Order ID"] = [
+        "0001", "0002", "0003", "C0004", "0005"
+    ]
+
+    df["SKU"] = [
+        "001", "002", "003", "001", "004"
+    ]
+
+    df["Customer Code"] = [
+        "0101", "0102", "0103", "0101", "0104"
+    ]
+
+    df.to_excel(
+        cli_alias_dataset,
+        sheet_name="Year 2009-2010",
+        index=False,
+    )
+
+    original_analysis = (
+        cli_module.analyze_dataframe_detailed
+    )
+
+    def tracked_analysis(*args, **kwargs):
+        result = original_analysis(*args, **kwargs)
+
+        validated = result.validated_df
+
+        assert validated["Invoice"].iloc[0] == "0001"
+        assert validated["StockCode"].iloc[0] == "001"
+        assert validated["Customer ID"].iloc[0] == "0101"
+
+        return result
+
+    monkeypatch.setattr(
+        cli_module,
+        "analyze_dataframe_detailed",
+        tracked_analysis,
+    )
+
+    cli_module.main()
+
+
+def test_cli_alias_conflicting_columns(
+    cli_alias_dataset,
+    tmp_path,
+):
+    df = pd.read_excel(
+        cli_alias_dataset,
+        dtype=str,
+    )
+
+    df["Invoice"] = df["Order ID"]
+
+    df.to_excel(
+        cli_alias_dataset,
+        sheet_name="Year 2009-2010",
+        index=False,
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="Duplicate column names",
+    ):
+        cli_module.main()
+
+    assert not (tmp_path / "reports").exists()

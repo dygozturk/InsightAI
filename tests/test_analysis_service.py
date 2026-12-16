@@ -1506,3 +1506,213 @@ def test_analyze_dataframe_delegates_once(
     assert call_count == 1
     assert result["metadata"]["source"] == "retail.csv"
     assert result["sales_metrics"]["total_revenue"] == 100.0
+
+SERVICE_COLUMN_ALIASES = {
+    "Invoice": "Order ID",
+    "StockCode": "Product Code",
+    "Description": "Product Name",
+    "Quantity": "Qty",
+    "InvoiceDate": "Order Date",
+    "Price": "Unit Price",
+    "Customer ID": "Customer Code",
+    "Country": "Country Name",
+}
+
+
+@pytest.mark.parametrize(
+    "canonical, alias",
+    SERVICE_COLUMN_ALIASES.items(),
+)
+def test_analyze_dataframe_column_alias(
+    sample_retail_data,
+    canonical,
+    alias,
+):
+    df = sample_retail_data.rename(
+        columns={canonical: alias}
+    )
+
+    expected = analyze_dataframe(sample_retail_data)
+    actual = analyze_dataframe(df)
+
+    for section in (
+        "quality_metrics",
+        "cleaning_metrics",
+        "sales_metrics",
+    ):
+        assert actual[section] == expected[section]
+
+
+def test_analyze_dataframe_all_aliases(
+    sample_retail_data,
+):
+    df = sample_retail_data.rename(
+        columns=SERVICE_COLUMN_ALIASES
+    )
+
+    expected = analyze_dataframe(sample_retail_data)
+    actual = analyze_dataframe(df)
+
+    for section in (
+        "quality_metrics",
+        "cleaning_metrics",
+        "sales_metrics",
+    ):
+        assert actual[section] == expected[section]
+
+
+def test_detailed_analysis_canonical_columns(
+    sample_retail_data,
+):
+    df = sample_retail_data.rename(
+        columns=SERVICE_COLUMN_ALIASES
+    )
+
+    result = analyze_dataframe_detailed(df)
+
+    for column in SERVICE_COLUMN_ALIASES:
+        assert column in result.validated_df.columns
+        assert column in result.classified_df.columns
+        assert column in result.cleaned_df.columns
+
+
+def test_analyze_dataframe_alias_no_mutation(
+    sample_retail_data,
+):
+    df = sample_retail_data.rename(
+        columns=SERVICE_COLUMN_ALIASES
+    )
+
+    original = df.copy(deep=True)
+
+    analyze_dataframe(df)
+
+    pd.testing.assert_frame_equal(df, original)
+
+
+@pytest.mark.parametrize(
+    "extension",
+    [".csv", ".xlsx"],
+)
+def test_analyze_file_all_aliases(
+    sample_retail_data,
+    tmp_path,
+    extension,
+):
+    df = sample_retail_data.rename(
+        columns=SERVICE_COLUMN_ALIASES
+    )
+
+    path = tmp_path / f"retail{extension}"
+
+    if extension == ".csv":
+        df.to_csv(path, index=False)
+    else:
+        df.to_excel(path, index=False)
+
+    expected = analyze_dataframe(sample_retail_data)
+    actual = analyze_file(path)
+
+    for section in (
+        "quality_metrics",
+        "cleaning_metrics",
+        "sales_metrics",
+    ):
+        assert actual[section] == expected[section]
+
+    assert actual["metadata"]["source"] == path.name
+
+    json.dumps(actual, allow_nan=False)
+
+
+@pytest.mark.parametrize(
+    "extension",
+    [".csv", ".xlsx"],
+)
+def test_analyze_file_alias_leading_zeros(
+    sample_retail_data,
+    tmp_path,
+    extension,
+):
+    df = sample_retail_data.iloc[:2].copy()
+
+    df["Invoice"] = ["001", "1"]
+    df["Customer ID"] = ["001", "1"]
+
+    df = df.rename(columns=SERVICE_COLUMN_ALIASES)
+
+    path = tmp_path / f"retail{extension}"
+
+    if extension == ".csv":
+        df.to_csv(path, index=False)
+    else:
+        df.to_excel(path, index=False)
+
+    result = analyze_file(path)
+
+    assert result["cleaning_metrics"]["cleaned_rows"] == 2
+    assert result["sales_metrics"]["total_orders"] == 2
+    assert result["sales_metrics"]["total_customers"] == 2
+    assert result["sales_metrics"]["total_revenue"] == 40.0
+
+
+def test_analyze_dataframe_rejects_alias_collision(
+    sample_retail_data,
+):
+    df = sample_retail_data.copy()
+    df["Order ID"] = df["Invoice"]
+
+    with pytest.raises(
+        ValueError,
+        match="Duplicate column names",
+    ):
+        analyze_dataframe(df)
+
+
+def test_analyze_dataframe_alias_missing_column(
+    sample_retail_data,
+):
+    df = sample_retail_data.rename(
+        columns=SERVICE_COLUMN_ALIASES
+    ).drop(columns=["Unit Price"])
+
+    with pytest.raises(
+        ValueError,
+        match="Missing required columns: Price",
+    ):
+        analyze_dataframe(df)
+
+
+def test_analyze_dataframe_alias_invalid_quantity(
+    sample_retail_data,
+):
+    df = sample_retail_data.rename(
+        columns=SERVICE_COLUMN_ALIASES
+    )
+
+    df["Qty"] = df["Qty"].astype(object)
+    df.loc[0, "Qty"] = "invalid"
+
+    with pytest.raises(
+        ValueError,
+        match="Invalid numeric values in Quantity",
+    ):
+        analyze_dataframe(df)
+
+
+def test_analyze_dataframe_alias_strict_json(
+    sample_retail_data,
+):
+    df = sample_retail_data.rename(
+        columns=SERVICE_COLUMN_ALIASES
+    )
+
+    result = analyze_dataframe(df)
+
+    serialized = json.dumps(
+        result,
+        allow_nan=False,
+    )
+
+    assert json.loads(serialized) == result
+    assert len(result["sales_metrics"]) == 27

@@ -2,6 +2,7 @@
 import numpy as np
 import pandas as pd
 
+from backend.schema_mapping import map_retail_columns
 
 REQUIRED_RETAIL_COLUMNS = (
     "Invoice",
@@ -264,7 +265,7 @@ def validate_retail_dataset(
             "Dataset contains no rows."
         )
 
-    result = normalize_column_names(df)
+    result = map_retail_columns(df)
 
     validate_required_columns(result)
 

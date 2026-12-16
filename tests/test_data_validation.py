@@ -457,3 +457,216 @@ def test_fractional_price_allowed(retail_data):
     assert result["Price"].tolist() == [
         10.25, 20.75, 30.99
     ]
+
+
+@pytest.mark.parametrize(
+    "aliases",
+    [
+        {
+            "Invoice": "OrderID",
+            "StockCode": "ProductCode",
+            "Description": "ProductName",
+            "Quantity": "Qty",
+            "InvoiceDate": "OrderDate",
+            "Price": "UnitPrice",
+            "Customer ID": "CustomerID",
+            "Country": "CountryName",
+        },
+        {
+            "Invoice": "Sipariş No",
+            "StockCode": "Ürün Kodu",
+            "Description": "Ürün Adı",
+            "Quantity": "Adet",
+            "InvoiceDate": "Sipariş Tarihi",
+            "Price": "Birim Fiyat",
+            "Customer ID": "Müşteri No",
+            "Country": "Ülke",
+        },
+        {
+            "Invoice": "OrderID",
+            "StockCode": "SKU",
+            "Quantity": "Adet",
+            "Price": "UnitPrice",
+        },
+    ],
+)
+def test_validation_schema_mapping_parity(
+    retail_data, aliases
+):
+    expected = validate_retail_dataset(retail_data)
+
+    renamed_df = retail_data.rename(columns=aliases)
+
+    result = validate_retail_dataset(renamed_df)
+
+    pd.testing.assert_frame_equal(result, expected)
+
+
+@pytest.mark.parametrize(
+    "alias, canonical",
+    [
+        ("OrderID", "Invoice"),
+        ("SKU", "StockCode"),
+        ("UnitPrice", "Price"),
+        ("Adet", "Quantity"),
+    ],
+)
+def test_validation_rejects_mapping_conflicts(
+    retail_data, alias, canonical
+):
+    df = retail_data.copy()
+    df[alias] = df[canonical]
+
+    with pytest.raises(
+        ValueError,
+        match="Duplicate column names",
+    ):
+        validate_retail_dataset(df)
+
+
+def test_validation_missing_column_after_mapping(
+    retail_data,
+):
+    df = retail_data.rename(
+        columns={"Invoice": "OrderID"}
+    ).drop(columns=["Price"])
+
+    with pytest.raises(
+        ValueError,
+        match="Missing required columns: Price",
+    ):
+        validate_retail_dataset(df)
+
+
+def test_validation_invalid_numeric_alias(
+    retail_data,
+):
+    df = retail_data.rename(
+        columns={"Price": "UnitPrice"}
+    )
+
+    df["UnitPrice"] = ["invalid", "20.5", "30.5"]
+
+    with pytest.raises(
+        ValueError,
+        match="Invalid numeric values in Price",
+    ):
+        validate_retail_dataset(df)
+
+
+def test_validation_invalid_date_alias(
+    retail_data,
+):
+    df = retail_data.rename(
+        columns={"InvoiceDate": "OrderDate"}
+    )
+
+    df["OrderDate"] = [
+        "2009-12-01",
+        "invalid_date",
+        "2009-12-03",
+    ]
+
+    with pytest.raises(
+        ValueError,
+        match="Invalid dates in InvoiceDate",
+    ):
+        validate_retail_dataset(df)
+
+
+def test_validation_mapping_preserves_leading_zeros(
+    retail_data,
+):
+    df = retail_data.rename(
+        columns={
+            "Invoice": "OrderID",
+            "Customer ID": "CustomerID",
+        }
+    )
+
+    df["CustomerID"] = ["0101", "0102", "0103"]
+
+    result = validate_retail_dataset(df)
+
+    assert result["Invoice"].tolist() == [
+        "001", "002", "003"
+    ]
+
+    assert result["Customer ID"].tolist() == [
+        "0101", "0102", "0103"
+    ]
+
+
+def test_validation_mapping_preserves_extra_columns(
+    retail_data,
+):
+    df = retail_data.rename(
+        columns={"Invoice": "OrderID"}
+    )
+
+    df["Category"] = "Stationery"
+    df["Amount"] = df["Quantity"] * df["Price"]
+
+    result = validate_retail_dataset(df)
+
+    assert result["Category"].tolist() == [
+        "Stationery",
+        "Stationery",
+        "Stationery",
+    ]
+
+    assert result["Amount"].tolist() == [
+        52.5, 205.0, 457.5
+    ]
+
+
+def test_validation_mapping_does_not_modify_input(
+    retail_data,
+):
+    df = retail_data.rename(
+        columns={
+            "Invoice": "OrderID",
+            "Price": "UnitPrice",
+        }
+    )
+
+    original = df.copy(deep=True)
+
+    validate_retail_dataset(df)
+
+    pd.testing.assert_frame_equal(df, original)
+
+
+def test_validation_mapping_rejects_missing_critical_value(
+    retail_data,
+):
+    df = retail_data.rename(
+        columns={"Invoice": "OrderID"}
+    )
+
+    df.loc[0, "OrderID"] = None
+
+    with pytest.raises(
+        ValueError,
+        match="Missing values in Invoice",
+    ):
+        validate_retail_dataset(df)
+
+
+def test_validation_mapping_is_idempotent(
+    retail_data,
+):
+    df = retail_data.rename(
+        columns={
+            "Invoice": "OrderID",
+            "Quantity": "Qty",
+        }
+    )
+
+    first_result = validate_retail_dataset(df)
+    second_result = validate_retail_dataset(first_result)
+
+    pd.testing.assert_frame_equal(
+        first_result,
+        second_result,
+    )

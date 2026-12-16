@@ -3,7 +3,7 @@
 ![Python](https://img.shields.io/badge/Python-3.12.1-3776AB?logo=python&logoColor=white)
 ![Pandas](https://img.shields.io/badge/Pandas-3.1.0-150458?logo=pandas&logoColor=white)
 ![NumPy](https://img.shields.io/badge/NumPy-Data%20Processing-013243?logo=numpy&logoColor=white)
-![Pytest](https://img.shields.io/badge/Tests-859%20Passed-success?logo=pytest)
+![Pytest](https://img.shields.io/badge/Tests-1031%20Passed-success?logo=pytest)
 ![Analytics](https://img.shields.io/badge/Analytics-27%20Metrics-blue)
 ![Status](https://img.shields.io/badge/Status-In%20Development-orange)
 
@@ -21,7 +21,9 @@ Future development will integrate natural-language processing, large language mo
 
 ## Project Highlights
 
-- 859 passing automated tests
+- 1,031 passing automated tests
+- Automatic retail schema mapping with English and Turkish column aliases
+- Identifier preservation during CSV and Excel loading
 - 27 structured analytical output fields
 - 525,461 real-world transaction records processed
 - 504,730 cleaned sales records
@@ -55,7 +57,9 @@ The core data processing and retail analytics engine is currently operational.
 | Time-series analytics | Implemented |
 | Growth reliability assessment | Implemented |
 | JSON report generation | Implemented |
-| Automated testing | 859 passing tests |
+| Automated testing | 1,031 passing tests |
+| Retail schema mapping | Implemented and validated |
+| Alias-aware identifier loading | Implemented and validated |
 | Full first-worksheet validation | Completed |
 | Analytics performance optimization | Completed |
 | Analysis Service | Implemented and validated |
@@ -84,6 +88,9 @@ The core data processing and retail analytics engine is currently operational.
 - Invalid and corrupted file handling
 - Required-column validation
 - Retail dataset schema validation
+- Automatic mapping of supported English and Turkish column aliases
+- Detection of conflicting column mappings
+- Preservation of leading zeros in identifier fields
 - Data type normalization
 - Sample and full-worksheet execution modes
 
@@ -201,10 +208,11 @@ The current system follows a modular data processing architecture.
 
 ```mermaid
 flowchart TD
-    A[CSV or Excel Dataset] --> B[Data Loader]
+    A[CSV or Excel Dataset] --> B[Alias-aware Data Loader]
     B --> C[Central Analysis Service]
     D[DataFrame Input] --> C
-    C --> E[Dataset Validation]
+    C --> M[Retail Schema Mapping]
+    M --> E[Dataset Validation]
     E --> F[Transaction Classification]
     F --> G[Data Quality Assessment]
     G --> H[Data Cleaning Pipeline]
@@ -279,7 +287,7 @@ print(report["sales_metrics"]["total_revenue"])
 ```python
 from backend.analysis_service import analyze_dataframe, analyze_dataframe_detailed
 
-# df is a DataFrame matching the retail schema.
+# df contains canonical retail columns or supported aliases.
 report = analyze_dataframe(df)
 details = analyze_dataframe_detailed(df)
 print(details.report["sales_metrics"]["total_orders"])
@@ -334,6 +342,43 @@ These are individual local observations, not controlled benchmarks. Service time
 
 ---
 
+## Retail Schema Mapping
+
+`backend/schema_mapping.py` maps supported alternative column names to the canonical retail schema. Mapping is case-insensitive and normalizes whitespace. Unknown columns are preserved, and ambiguous mappings to the same canonical column are rejected rather than silently overwritten.
+
+| Canonical column | Example supported aliases |
+|---|---|
+| Invoice | InvoiceNo, Order ID, Fatura No, Sipariş No |
+| StockCode | Product Code, SKU, Ürün Kodu |
+| Description | Product Name, Ürün Adı, Açıklama |
+| Quantity | Qty, Units, Adet, Miktar |
+| InvoiceDate | Order Date, Fatura Tarihi, Sipariş Tarihi |
+| Price | Unit Price, Birim Fiyat |
+| Customer ID | CustomerID, Customer Code, Müşteri No |
+| Country | Country Name, Ülke |
+
+The loader resolves identifier data types against actual input headers before reading records, helping preserve leading zeros in invoice, product and customer identifiers. Explicit dtype overrides are supported. Schema mapping is integrated with dataset validation, the Analysis Service and CLI workflows.
+
+For example, a dataset using `Order ID`, `SKU` and `Unit Price` can be mapped to `Invoice`, `StockCode` and `Price`, respectively. The remaining required retail fields must also be present.
+
+Mapping does not infer arbitrary business schemas or convert currencies, units or business meanings. The retail validation rules still apply. Leading zeros already lost in source data cannot be reconstructed.
+
+### Post-mapping Regression Validation
+
+| Check | Sample | Full first worksheet |
+|---|---|---|
+| Report schema parity | Passed | Passed |
+| Quality metrics parity | Passed | Passed |
+| Cleaning metrics parity | Passed | Passed |
+| Sales metrics parity | Passed | Passed |
+| Strict JSON serialization | Passed | Passed |
+| Sales output fields | 27 | 27 |
+| Recorded total execution | 0.66 s | 36.17 s |
+
+The full run retained 504,730 of 525,461 records. These checks compare reports against the pre-service baseline. Execution times are individual local observations, not controlled benchmarks.
+
+---
+
 ## Technology Stack
 
 ### Current Technologies
@@ -372,6 +417,7 @@ InsightAI/
 │
 ├── backend/
 │   ├── data_loader.py
+│   ├── schema_mapping.py
 │   ├── data_validation.py
 │   ├── data_exploration.py
 │   ├── data_quality.py
@@ -396,7 +442,12 @@ InsightAI/
 │   ├── test_analytics.py
 │   ├── test_analysis_service.py
 │   ├── test_data_exploration.py
-│   └── ...
+│   ├── test_schema_mapping.py
+│   ├── test_data_loader.py
+│   ├── test_data_validation.py
+│   ├── test_data_cleaning.py
+│   ├── test_data_pipeline.py
+│   └── test_report_generator.py
 │
 ├── docs/
 ├── requirements.txt
@@ -411,7 +462,8 @@ The raw dataset, generated reports, and profiling files are local runtime resour
 
 | Module | Responsibility |
 |---|---|
-| `data_loader.py` | CSV and Excel loading, file validation, and input checks |
+| `data_loader.py` | CSV and Excel loading, alias-aware identifier types, file validation and input checks |
+| `schema_mapping.py` | Canonical retail column mapping and conflict detection |
 | `data_validation.py` | Dataset schema and data type validation |
 | `data_exploration.py` | CLI orchestration, console reporting and report persistence |
 | `analysis_service.py` | Central analysis workflow and detailed execution results |
@@ -982,7 +1034,7 @@ reports/data_quality_report_full.json
 
 Automated testing is a core part of the development process.
 
-The project currently has **859 passing automated tests**.
+The project currently has **1,031 passing automated tests**.
 
 ### Testing Progress
 
@@ -993,6 +1045,11 @@ The project currently has **859 passing automated tests**.
 | December 15, 2026 | 744 |
 | December 16, 2026 — Analytics milestone | 750 |
 | December 16, 2026 — Service and CLI milestone | 859 |
+| December 16, 2026 — Schema mapping | 935 |
+| December 16, 2026 — Validation integration | 950 |
+| December 16, 2026 — Loader integration | 1,000 |
+| December 16, 2026 — Loader and service checks | 1,019 |
+| December 16, 2026 — CLI schema integration | 1,031 |
 
 ### Testing Coverage Areas
 
@@ -1035,6 +1092,9 @@ The project currently has **859 passing automated tests**.
 - File and DataFrame analysis parity
 - Detailed analysis result validation
 - Classification reuse and regression checks
+- Schema aliases, normalization and mapping conflicts
+- Alias-aware identifier loading and dtype overrides
+- Schema mapping integration across validation, service and CLI
 - CLI argument handling and integration
 - Sample and full first-worksheet report parity
 
@@ -1048,7 +1108,7 @@ json.dumps(summary, allow_nan=False)
 
 This helps identify invalid non-finite numerical values before future API integration.
 
-### Service and CLI Test Suites
+### Historical Service and CLI Milestone (859 Tests)
 
 | Suite | Passing tests |
 |---|---:|
@@ -1061,8 +1121,10 @@ Passing tests do not imply 100% code coverage.
 
 ### Latest Verified Test Result
 
+The schema integration milestone adds 172 passing tests to the earlier 859-test baseline.
+
 ```text
-859 passed in 27.88s
+1031 passed in 30.71s
 ```
 
 ### Additional Quality Checks
@@ -1201,6 +1263,14 @@ python -m pytest tests/test_analysis_service.py tests/test_data_exploration.py -
 
 ---
 
+Run schema mapping and input validation tests:
+
+```bash
+python -m pytest tests/test_schema_mapping.py tests/test_data_loader.py tests/test_data_validation.py -v
+```
+
+---
+
 ## Development Roadmap
 
 ### Phase 1 — Project Foundation
@@ -1217,6 +1287,9 @@ python -m pytest tests/test_analysis_service.py tests/test_data_exploration.py -
 - [x] CSV and Excel data loading
 - [x] File validation
 - [x] Dataset schema validation
+- [x] English and Turkish retail column aliases
+- [x] Schema mapping and conflict detection
+- [x] Alias-aware identifier preservation
 - [x] Data type normalization
 - [x] Missing value analysis
 - [x] Duplicate detection
@@ -1268,6 +1341,8 @@ python -m pytest tests/test_analysis_service.py tests/test_data_exploration.py -
 - [x] Detailed analysis result and stage timings
 - [x] CLI service integration and automated testing
 - [x] Sample and full first-worksheet report parity
+- [x] Schema mapping integration with validation, service and CLI
+- [x] Post-mapping sample and full first-worksheet regression checks
 - [ ] Data layer final validation
 
 ### Phase 5 — API and SQL Integration
@@ -1340,7 +1415,7 @@ Performance improvements are evaluated alongside regression tests and real datas
 
 ## Current Limitations
 
-- The current implementation is designed around the Online Retail II dataset schema.
+- The current implementation supports the canonical retail schema and predefined English and Turkish aliases; arbitrary schemas are not automatically inferred.
 - Sample business insights describe only the first 1,000 records.
 - Full execution mode currently processes the first worksheet only.
 - General scalability across arbitrary datasets has not yet been validated.

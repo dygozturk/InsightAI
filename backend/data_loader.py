@@ -1,10 +1,13 @@
-
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 import pandas as pd
 from openpyxl.utils.exceptions import InvalidFileException
 
+from backend.schema_mapping import (
+    build_alias_lookup,
+    normalize_mapping_key,
+)
 
 SUPPORTED_EXTENSIONS = {".csv", ".xlsx"}
 MAX_FILE_SIZE_MB = 100
@@ -17,6 +20,45 @@ RETAIL_DTYPES = {
     "Customer ID": str,
 }
 
+def resolve_retail_dtypes(
+    columns: pd.Index,
+    dtype: dict | None = None,
+) -> dict:
+    """
+    Standart ve alternatif kimlik sutunlarinin
+    metin olarak okunmasini saglar.
+
+    Kullanici tarafindan belirtilen veri tipleri
+    otomatik tanimlanan veri tiplerinden onceliklidir.
+    """
+
+    lookup = build_alias_lookup()
+
+    resolved_dtypes = {}
+
+    for column in columns:
+        if not isinstance(column, str):
+            continue
+
+        canonical_name = lookup.get(
+            normalize_mapping_key(column)
+        )
+
+        if canonical_name in RETAIL_DTYPES:
+            resolved_dtypes[column] = RETAIL_DTYPES[
+                canonical_name
+            ]
+
+        if dtype is not None:
+            if canonical_name in dtype:
+                resolved_dtypes[column] = dtype[
+                    canonical_name
+                ]
+
+            if column in dtype:
+                resolved_dtypes[column] = dtype[column]
+
+    return resolved_dtypes
 
 def validate_file(file_path: str | Path) -> Path:
     """Veri dosyasinin temel kontrollerini yapar."""
@@ -80,7 +122,12 @@ def load_dataset(
     encoding: str = "utf-8-sig",
     delimiter: str = ",",
 ) -> pd.DataFrame:
-    """CSV veya Excel dosyasini DataFrame olarak yukler."""
+    """
+    CSV veya Excel dosyasini DataFrame olarak yukler.
+
+    Standart ve alternatif kimlik sutunlarinin
+    metin olarak okunmasini saglar.
+    """
 
     if nrows is not None:
         if (
@@ -100,22 +147,51 @@ def load_dataset(
 
     try:
         if extension == ".csv":
+
+            headers = pd.read_csv(
+                path,
+                nrows=0,
+                encoding=encoding,
+                sep=delimiter,
+            )
+
+            resolved_dtypes = resolve_retail_dtypes(
+                headers.columns,
+                dtype=dtype,
+            )
+
             df = pd.read_csv(
                 path,
                 nrows=nrows,
-                dtype=dtype,
+                dtype=resolved_dtypes,
                 encoding=encoding,
                 sep=delimiter,
             )
 
         else:
-            df = pd.read_excel(
+
+            with pd.ExcelFile(
                 path,
-                sheet_name=sheet_name,
-                nrows=nrows,
-                dtype=dtype,
                 engine="openpyxl",
-            )
+            ) as workbook:
+
+                headers = pd.read_excel(
+                    workbook,
+                    sheet_name=sheet_name,
+                    nrows=0,
+                )
+
+                resolved_dtypes = resolve_retail_dtypes(
+                    headers.columns,
+                    dtype=dtype,
+                )
+
+                df = pd.read_excel(
+                    workbook,
+                    sheet_name=sheet_name,
+                    nrows=nrows,
+                    dtype=resolved_dtypes,
+                )
 
     except pd.errors.EmptyDataError as exc:
         raise ValueError(

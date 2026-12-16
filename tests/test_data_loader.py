@@ -1,10 +1,10 @@
-
 import pandas as pd
 import pytest
 
 from backend.data_loader import (
     RETAIL_DTYPES,
     load_dataset,
+    resolve_retail_dtypes,
     validate_file,
 )
 
@@ -319,3 +319,397 @@ def test_load_dataset_preserves_source(csv_file):
     load_dataset(csv_file)
 
     assert csv_file.read_bytes() == original_content
+
+@pytest.mark.parametrize(
+    "column",
+    [
+        "Invoice",
+        "InvoiceNo",
+        "Invoice No",
+        "OrderID",
+        "Order ID",
+        "Fatura No",
+        "Sipari\u015f No",
+        "  order id  ",
+        "ORDER ID",
+        "Order   ID",
+        "StockCode",
+        "Stock Code",
+        "ProductCode",
+        "Product ID",
+        "SKU",
+        "\u00dcr\u00fcn Kodu",
+        "Customer ID",
+        "CustomerID",
+        "CustomerCode",
+        "Customer Code",
+        "M\u00fc\u015fteri No",
+        "M\u00fc\u015fteri Kodu",
+    ],
+)
+def test_resolve_identifier_dtypes(column):
+    result = resolve_retail_dtypes(
+        pd.Index([column])
+    )
+
+    assert result == {column: str}
+
+
+def test_resolve_ignores_non_identifier_columns():
+    columns = pd.Index([
+        "Quantity",
+        "Price",
+        "Description",
+        "Country",
+        "Unknown",
+    ])
+
+    result = resolve_retail_dtypes(columns)
+
+    assert result == {}
+
+
+def test_resolve_multiple_identifier_columns():
+    columns = pd.Index([
+        "OrderID",
+        "SKU",
+        "CustomerCode",
+        "Quantity",
+    ])
+
+    result = resolve_retail_dtypes(columns)
+
+    assert result == {
+        "OrderID": str,
+        "SKU": str,
+        "CustomerCode": str,
+    }
+
+
+def test_resolve_custom_dtype():
+    result = resolve_retail_dtypes(
+        pd.Index(["OrderID", "Price"]),
+        dtype={"Price": float},
+    )
+
+    assert result == {
+        "OrderID": str,
+        "Price": float,
+    }
+
+
+def test_resolve_custom_identifier_override():
+    result = resolve_retail_dtypes(
+        pd.Index(["OrderID"]),
+        dtype={"OrderID": int},
+    )
+
+    assert result == {"OrderID": int}
+
+
+def test_resolve_canonical_dtype_override():
+    result = resolve_retail_dtypes(
+        pd.Index(["OrderID"]),
+        dtype={"Invoice": int},
+    )
+
+    assert result == {"OrderID": int}
+
+
+def test_resolve_actual_column_override_priority():
+    result = resolve_retail_dtypes(
+        pd.Index(["OrderID"]),
+        dtype={
+            "Invoice": int,
+            "OrderID": str,
+        },
+    )
+
+    assert result == {"OrderID": str}
+
+
+def test_resolve_preserves_dtype_dictionary():
+    dtype = {"Price": float}
+    original = dtype.copy()
+
+    resolve_retail_dtypes(
+        pd.Index(["OrderID", "Price"]),
+        dtype=dtype,
+    )
+
+    assert dtype == original
+
+
+def test_resolve_ignores_absent_dtype_columns():
+    result = resolve_retail_dtypes(
+        pd.Index(["OrderID"]),
+        dtype={"Unknown": float},
+    )
+
+    assert result == {"OrderID": str}
+
+
+def test_resolve_empty_columns():
+    result = resolve_retail_dtypes(
+        pd.Index([])
+    )
+
+    assert result == {}
+
+@pytest.mark.parametrize(
+    "file_format",
+    ["csv", "xlsx"],
+)
+@pytest.mark.parametrize(
+    "column_names",
+    [
+        ("Invoice", "StockCode", "Customer ID"),
+        ("OrderID", "SKU", "CustomerCode"),
+        ("  order id  ", "PRODUCT CODE", "customer id"),
+        (
+            "Sipari\u015f No",
+            "\u00dcr\u00fcn Kodu",
+            "M\u00fc\u015fteri No",
+        ),
+    ],
+)
+def test_load_preserves_identifier_leading_zeros(
+    tmp_path,
+    file_format,
+    column_names,
+):
+    invoice, product, customer = column_names
+
+    source = pd.DataFrame({
+        invoice: ["000123", "000124"],
+        product: ["00045", "00046"],
+        customer: ["00001", "00002"],
+        "Quantity": [5, 10],
+        "Price": [10.5, 20.5],
+    })
+
+    path = tmp_path / f"identifiers.{file_format}"
+
+    if file_format == "csv":
+        source.to_csv(path, index=False)
+    else:
+        source.to_excel(path, index=False)
+
+    result = load_dataset(path)
+
+    assert result[invoice].tolist() == [
+        "000123", "000124"
+    ]
+
+    assert result[product].tolist() == [
+        "00045", "00046"
+    ]
+
+    assert result[customer].tolist() == [
+        "00001", "00002"
+    ]
+
+    assert result["Quantity"].tolist() == [5, 10]
+
+    assert result["Price"].tolist() == [
+        10.5, 20.5
+    ]
+
+    assert list(result.columns) == list(source.columns)
+
+
+@pytest.mark.parametrize(
+    "file_format",
+    ["csv", "xlsx"],
+)
+def test_load_alias_with_retail_dtypes(
+    tmp_path,
+    file_format,
+):
+    source = pd.DataFrame({
+        "OrderID": ["000123"],
+        "SKU": ["00045"],
+        "CustomerCode": ["00001"],
+    })
+
+    path = tmp_path / f"aliases.{file_format}"
+
+    if file_format == "csv":
+        source.to_csv(path, index=False)
+    else:
+        source.to_excel(path, index=False)
+
+    result = load_dataset(
+        path,
+        dtype=RETAIL_DTYPES,
+    )
+
+    assert result.loc[0, "OrderID"] == "000123"
+    assert result.loc[0, "SKU"] == "00045"
+    assert result.loc[0, "CustomerCode"] == "00001"
+
+
+@pytest.mark.parametrize(
+    "file_format",
+    ["csv", "xlsx"],
+)
+def test_load_custom_dtype_override(
+    tmp_path,
+    file_format,
+):
+    source = pd.DataFrame({
+        "OrderID": ["000123"],
+        "Quantity": [5],
+    })
+
+    path = tmp_path / f"override.{file_format}"
+
+    if file_format == "csv":
+        source.to_csv(path, index=False)
+    else:
+        source.to_excel(path, index=False)
+
+    result = load_dataset(
+        path,
+        dtype={"OrderID": int},
+    )
+
+    assert result.loc[0, "OrderID"] == 123
+
+    assert pd.api.types.is_integer_dtype(
+        result["OrderID"]
+    )
+
+
+@pytest.mark.parametrize(
+    "file_format",
+    ["csv", "xlsx"],
+)
+def test_load_preserves_missing_customer(
+    tmp_path,
+    file_format,
+):
+    source = pd.DataFrame({
+        "OrderID": ["000123", "000124"],
+        "CustomerCode": ["00001", None],
+    })
+
+    path = tmp_path / f"missing.{file_format}"
+
+    if file_format == "csv":
+        source.to_csv(path, index=False)
+    else:
+        source.to_excel(path, index=False)
+
+    result = load_dataset(path)
+
+    assert result.loc[0, "CustomerCode"] == "00001"
+
+    assert pd.isna(
+        result.loc[1, "CustomerCode"]
+    )
+
+def test_load_alias_custom_delimiter(tmp_path):
+    path = tmp_path / "aliases.csv"
+
+    path.write_text(
+        "OrderID;SKU;Quantity\n000123;00045;5\n",
+        encoding="utf-8",
+    )
+
+    result = load_dataset(
+        path,
+        delimiter=";",
+    )
+
+    assert result.loc[0, "OrderID"] == "000123"
+    assert result.loc[0, "SKU"] == "00045"
+    assert result.loc[0, "Quantity"] == 5
+
+
+def test_load_alias_custom_encoding(tmp_path):
+    path = tmp_path / "turkish_aliases.csv"
+
+    path.write_text(
+        "Sipari\u015f No,\u00dcr\u00fcn Kodu\n"
+        "000123,00045\n",
+        encoding="cp1254",
+    )
+
+    result = load_dataset(
+        path,
+        encoding="cp1254",
+    )
+
+    assert result.loc[0, "Sipari\u015f No"] == "000123"
+    assert result.loc[0, "\u00dcr\u00fcn Kodu"] == "00045"
+
+
+def test_load_alias_selected_excel_sheet(tmp_path):
+    path = tmp_path / "multiple_sheets.xlsx"
+
+    with pd.ExcelWriter(
+        path,
+        engine="openpyxl",
+    ) as writer:
+
+        pd.DataFrame({
+            "Unknown": [123],
+        }).to_excel(
+            writer,
+            sheet_name="First",
+            index=False,
+        )
+
+        pd.DataFrame({
+            "OrderID": ["000123"],
+            "SKU": ["00045"],
+        }).to_excel(
+            writer,
+            sheet_name="Sales",
+            index=False,
+        )
+
+    result = load_dataset(
+        path,
+        sheet_name="Sales",
+    )
+
+    assert result.loc[0, "OrderID"] == "000123"
+    assert result.loc[0, "SKU"] == "00045"
+
+
+@pytest.mark.parametrize(
+    "file_format",
+    ["csv", "xlsx"],
+)
+def test_load_alias_with_nrows(
+    tmp_path,
+    file_format,
+):
+    source = pd.DataFrame({
+        "OrderID": [
+            "000123",
+            "000124",
+            "000125",
+        ],
+    })
+
+    path = tmp_path / f"limited.{file_format}"
+
+    if file_format == "csv":
+        source.to_csv(path, index=False)
+    else:
+        source.to_excel(path, index=False)
+
+    result = load_dataset(
+        path,
+        nrows=2,
+    )
+
+    assert len(result) == 2
+
+    assert result["OrderID"].tolist() == [
+        "000123",
+        "000124",
+    ]
