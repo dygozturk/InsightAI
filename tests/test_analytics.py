@@ -9593,4 +9593,162 @@ def test_customer_metrics_unknown_customer_revenue():
 
     assert result["average_revenue_per_customer"] == 150.0
 
-                                                
+def test_monthly_metrics_shared_invoice_across_months():
+
+    df = pd.DataFrame({
+        "Invoice": ["A", "A", "B"],
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            "2010-02-01",
+            "2010-02-28"
+        ]),
+        "Quantity": [1, 2, 3],
+        "Price": [100.0, 100.0, 100.0]
+    })
+
+    result = calculate_monthly_metrics(df)
+
+    assert result["monthly_orders"][
+        "Orders"
+    ].tolist() == [1, 2]
+
+    assert result["monthly_revenue"][
+        "Revenue"
+    ].tolist() == [100.0, 500.0]
+
+    assert result["monthly_aov"][
+        "AOV"
+    ].tolist() == [100.0, 250.0]
+
+    assert calculate_total_orders(df) == 2
+
+def test_monthly_metrics_aov_raw_revenue_precision():
+
+    df = pd.DataFrame({
+        "Invoice": ["A", "B"],
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            "2010-01-31"
+        ]),
+        "Quantity": [1, 1],
+        "Price": [0.007, 0.007]
+    })
+
+    result = calculate_monthly_metrics(df)
+
+    assert result["monthly_revenue"][
+        "Revenue"
+    ].iloc[0] == 0.01
+
+    assert result["monthly_aov"][
+        "AOV"
+    ].iloc[0] == 0.01
+
+def test_monthly_metrics_independent_frames(
+    time_series_sales_data
+):
+
+    result = calculate_monthly_metrics(
+        time_series_sales_data
+    )
+
+    original_orders = result[
+        "monthly_orders"
+    ].copy(deep=True)
+
+    original_aov = result[
+        "monthly_aov"
+    ].copy(deep=True)
+
+    result["monthly_revenue"].loc[
+        0, "Month"
+    ] = pd.Period("2025-01", freq="M")
+
+    result["monthly_revenue"].loc[
+        0, "Revenue"
+    ] = 999999.0
+
+    pd.testing.assert_frame_equal(
+        result["monthly_orders"],
+        original_orders
+    )
+
+    pd.testing.assert_frame_equal(
+        result["monthly_aov"],
+        original_aov
+    )
+
+def test_monthly_metrics_all_invoices_missing():
+
+    df = pd.DataFrame({
+        "Invoice": [None, None],
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            "2010-01-31"
+        ]),
+        "Quantity": [2, 3],
+        "Price": [10.0, 20.0]
+    })
+
+    result = calculate_monthly_metrics(df)
+
+    assert result["monthly_orders"][
+        "Orders"
+    ].iloc[0] == 0
+
+    assert result["monthly_revenue"][
+        "Revenue"
+    ].iloc[0] == 80.0
+
+    assert result["monthly_units_sold"][
+        "Units"
+    ].iloc[0] == 5
+
+    assert result["monthly_aov"][
+        "AOV"
+    ].iloc[0] == 0.0
+
+def test_monthly_metrics_total_consistency(
+    time_series_sales_data
+):
+
+    df = time_series_sales_data
+
+    result = calculate_monthly_metrics(df)
+
+    assert result["monthly_revenue"][
+        "Revenue"
+    ].sum() == pytest.approx(
+        calculate_total_revenue(df)
+    )
+
+    assert result["monthly_orders"][
+        "Orders"
+    ].sum() == calculate_total_orders(df)
+
+    assert result["monthly_units_sold"][
+        "Units"
+    ].sum() == calculate_total_units_sold(df)
+
+def test_sales_summary_unrounded_customer_coverage():
+
+    df = pd.DataFrame({
+        "Invoice": ["A", "B"],
+        "Customer ID": [101, None],
+        "StockCode": ["A01", "B02"],
+        "Description": ["Kalem", "Defter"],
+        "Quantity": [1, 1],
+        "Price": [0.004, 0.004],
+        "InvoiceDate": pd.to_datetime([
+            "2010-01-01",
+            "2010-01-31"
+        ])
+    })
+
+    result = generate_sales_summary(df)
+
+    assert result["total_revenue"] == 0.01
+
+    assert result["customer_revenue_coverage"] == 50.0
+
+    assert result["top_customer_revenue_share"] == 50.0
