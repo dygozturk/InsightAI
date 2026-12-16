@@ -3,7 +3,8 @@
 ![Python](https://img.shields.io/badge/Python-3.12.1-3776AB?logo=python&logoColor=white)
 ![Pandas](https://img.shields.io/badge/Pandas-3.1.0-150458?logo=pandas&logoColor=white)
 ![NumPy](https://img.shields.io/badge/NumPy-Data%20Processing-013243?logo=numpy&logoColor=white)
-![Pytest](https://img.shields.io/badge/Tests-1031%20Passed-success?logo=pytest)
+![Pytest](https://img.shields.io/badge/Tests-1055%20Passed-success?logo=pytest)
+![Coverage](https://img.shields.io/badge/Coverage-100%25-success)
 ![Analytics](https://img.shields.io/badge/Analytics-27%20Metrics-blue)
 ![Status](https://img.shields.io/badge/Status-In%20Development-orange)
 
@@ -21,7 +22,8 @@ Future development will integrate natural-language processing, large language mo
 
 ## Project Highlights
 
-- 1,031 passing automated tests
+- 1,055 passing automated tests
+- 100% statement and branch coverage across all 10 current backend modules
 - Automatic retail schema mapping with English and Turkish column aliases
 - Identifier preservation during CSV and Excel loading
 - 27 structured analytical output fields
@@ -57,14 +59,15 @@ The core data processing and retail analytics engine is currently operational.
 | Time-series analytics | Implemented |
 | Growth reliability assessment | Implemented |
 | JSON report generation | Implemented |
-| Automated testing | 1,031 passing tests |
+| Automated testing | 1,055 passing tests |
+| Statement and branch coverage | 100% (10 backend modules) |
 | Retail schema mapping | Implemented and validated |
 | Alias-aware identifier loading | Implemented and validated |
 | Full first-worksheet validation | Completed |
 | Analytics performance optimization | Completed |
 | Analysis Service | Implemented and validated |
 | CLI service integration | Implemented and validated |
-| Data layer final review | Pending |
+| Data layer final validation | Completed for current retail scope |
 | REST API | Planned |
 | SQL analytics engine | Planned |
 | Interactive dashboard | Planned |
@@ -199,6 +202,8 @@ Transactions are classified into three categories:
 - Regression testing
 - JSON serialization validation
 - Cross-metric consistency checks
+- Statement and branch coverage measurement
+- HTML coverage reporting
 
 ---
 
@@ -390,6 +395,8 @@ The full run retained 504,730 of 525,461 records. These checks compare reports a
 | NumPy | Numerical operations and transaction classification |
 | OpenPyXL | Excel file processing |
 | Pytest 9.2.0 | Automated software testing |
+| pytest-cov 7.1.0 | Pytest coverage integration |
+| coverage.py 7.18.0 | Statement and branch coverage measurement and HTML reporting |
 | Dataclasses | Internal detailed analysis result model |
 | JSON | Structured analytical reporting |
 | cProfile | Python performance profiling |
@@ -449,6 +456,8 @@ InsightAI/
 │   ├── test_data_pipeline.py
 │   └── test_report_generator.py
 │
+├── htmlcov/  # Generated locally
+├── .coverage  # Generated locally
 ├── docs/
 ├── requirements.txt
 ├── requirements-dev.txt
@@ -456,7 +465,7 @@ InsightAI/
 └── README.md
 ```
 
-The raw dataset, generated reports, and profiling files are local runtime resources. The structure above highlights the main project components.
+The raw dataset, generated reports, profiling files, `.coverage` and `htmlcov/` are local runtime resources and are ignored by Git. The structure above highlights the main project components.
 
 ### Backend Modules
 
@@ -1034,7 +1043,7 @@ reports/data_quality_report_full.json
 
 Automated testing is a core part of the development process.
 
-The project currently has **1,031 passing automated tests**.
+The project currently has **1,055 passing automated tests** and **100% statement and branch coverage** for the measured backend modules.
 
 ### Testing Progress
 
@@ -1050,6 +1059,7 @@ The project currently has **1,031 passing automated tests**.
 | December 16, 2026 — Loader integration | 1,000 |
 | December 16, 2026 — Loader and service checks | 1,019 |
 | December 16, 2026 — CLI schema integration | 1,031 |
+| December 16, 2026 — Data layer coverage validation | 1,055 |
 
 ### Testing Coverage Areas
 
@@ -1097,6 +1107,8 @@ The project currently has **1,031 passing automated tests**.
 - Schema mapping integration across validation, service and CLI
 - CLI argument handling and integration
 - Sample and full first-worksheet report parity
+- Additional uncovered statement and branch scenarios
+- CLI entry-point execution modes
 
 Parameterized tests are used to validate multiple input scenarios while minimizing duplicated test code.
 
@@ -1119,13 +1131,47 @@ This helps identify invalid non-finite numerical values before future API integr
 
 Passing tests do not imply 100% code coverage.
 
+### Historical Schema Integration Milestone (1,031 Tests)
+
+The schema integration milestone added 172 passing tests to the earlier 859-test baseline.
+
 ### Latest Verified Test Result
 
-The schema integration milestone adds 172 passing tests to the earlier 859-test baseline.
+The final coverage validation added 24 tests without changing production code.
 
 ```text
-1031 passed in 30.71s
+1055 passed in 60.39s (0:01:00)
 ```
+
+### Data Layer Coverage Validation
+
+| Measurement | Initial | Final |
+|---|---:|---:|
+| Passing tests | 1,031 | 1,055 |
+| Statement coverage | 98% | 100% |
+| Branch coverage | 97% | 100% |
+| Combined coverage | 98% | 100% |
+| Uncovered statements | 19 | 0 |
+| Partial branches | 8 | 0 |
+| Fully covered modules | 5/10 | 10/10 |
+
+| Backend module | Statements | Branches | Combined coverage |
+|---|---:|---:|---:|
+| `analysis_service.py` | 50 | 0 | 100% |
+| `analytics.py` | 434 | 152 | 100% |
+| `data_cleaning.py` | 17 | 6 | 100% |
+| `data_exploration.py` | 203 | 34 | 100% |
+| `data_loader.py` | 71 | 34 | 100% |
+| `data_pipeline.py` | 23 | 4 | 100% |
+| `data_quality.py` | 16 | 0 | 100% |
+| `data_validation.py` | 85 | 40 | 100% |
+| `report_generator.py` | 12 | 0 | 100% |
+| `schema_mapping.py` | 34 | 16 | 100% |
+| **Total** | **945** | **286** | **100%** |
+
+Verified locally on December 16, 2026, using Python 3.12.1 on Windows, pytest-cov 7.1.0 and coverage.py 7.18.0. The HTML report confirms zero missing or excluded statements and zero partial branches. Coverage badges are static snapshots of this verified run, not live CI results.
+
+Full measured coverage does not guarantee defect-free software, exhaustive input testing, or production readiness. The result applies only to the current backend scope, not planned API, SQL, dashboard or AI components.
 
 ### Additional Quality Checks
 
@@ -1271,6 +1317,30 @@ python -m pytest tests/test_schema_mapping.py tests/test_data_loader.py tests/te
 
 ---
 
+### 8. Measure Test Coverage
+
+Run the complete suite with statement and branch coverage:
+
+```bash
+python -m pytest tests/ --cov=backend --cov-branch --cov-report=term-missing -q
+```
+
+Generate an HTML report from the latest coverage data:
+
+```bash
+python -m coverage html
+```
+
+Open `htmlcov/index.html` in a browser, or use Windows PowerShell:
+
+```powershell
+Start-Process htmlcov/index.html
+```
+
+The generated `.coverage` file and `htmlcov/` directory are excluded from Git. The latest local dependency, syntax compilation and Git whitespace checks passed.
+
+---
+
 ## Development Roadmap
 
 ### Phase 1 — Project Foundation
@@ -1343,7 +1413,10 @@ python -m pytest tests/test_schema_mapping.py tests/test_data_loader.py tests/te
 - [x] Sample and full first-worksheet report parity
 - [x] Schema mapping integration with validation, service and CLI
 - [x] Post-mapping sample and full first-worksheet regression checks
-- [ ] Data layer final validation
+- [x] Statement and branch coverage measurement
+- [x] Additional coverage-focused regression tests
+- [x] 100% measured backend coverage and HTML reporting
+- [x] Data layer final validation for the current retail scope
 
 ### Phase 5 — API and SQL Integration
 
@@ -1424,7 +1497,8 @@ Performance improvements are evaluated alongside regression tests and real datas
 - Monthly coverage does not guarantee complete daily coverage.
 - Customer-specific analytics depend on available customer identifiers and valid invoice identifiers.
 - Unknown customers are retained in overall sales analytics.
-- The central Analysis Service is implemented for the current retail schema; broader data layer review remains pending.
+- The central Analysis Service is validated for the current retail schema; broader schema support and production readiness remain outside this milestone.
+- Full measured code coverage does not guarantee correctness for every possible input or future integration.
 - The analytics engine does not yet provide a public REST API.
 - SQL-based analytical querying is not yet implemented.
 - Interactive dashboards and natural-language interfaces are not yet implemented.

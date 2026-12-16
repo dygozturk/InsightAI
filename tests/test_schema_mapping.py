@@ -263,3 +263,38 @@ def test_mapping_preserves_empty_dataframe():
         "Invoice",
         "Quantity",
     ]
+
+def test_alias_lookup_rejects_conflicting_definitions(
+    monkeypatch,
+):
+    conflicting_aliases = {
+        "Invoice": (
+            "Invoice",
+            "Shared Alias",
+        ),
+        "StockCode": (
+            "StockCode",
+            " shared alias ",
+        ),
+    }
+
+    monkeypatch.setattr(
+        "backend.schema_mapping.RETAIL_COLUMN_ALIASES",
+        conflicting_aliases,
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="Conflicting schema alias",
+    ):
+        build_alias_lookup()
+
+
+def test_alias_lookup_accepts_same_canonical_alias():
+    lookup = build_alias_lookup()
+
+    for canonical_name, aliases in RETAIL_COLUMN_ALIASES.items():
+        for alias in aliases:
+            assert lookup[
+                normalize_mapping_key(alias)
+            ] == canonical_name

@@ -634,3 +634,74 @@ def test_cli_alias_conflicting_columns(
         cli_module.main()
 
     assert not (tmp_path / "reports").exists()
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["--sample-size", "0"],
+        ["--sample-size", "-1"],
+    ],
+)
+def test_cli_entrypoint_invalid_sample_size(
+    monkeypatch,
+    capsys,
+    arguments,
+):
+    import runpy
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["data_exploration.py", *arguments],
+    )
+
+    with pytest.raises(SystemExit) as exc_info:
+        runpy.run_path(
+            cli_module.__file__,
+            run_name="__main__",
+        )
+
+    assert exc_info.value.code == 2
+
+    assert (
+        "--sample-size must be greater than zero"
+        in capsys.readouterr().err
+    )
+
+@pytest.mark.parametrize(
+    "arguments, expected_mode",
+    [
+        ([], "Sample (1,000 rows)"),
+        (["--sample-size", "2"], "Sample (2 rows)"),
+        (["--full"], "Full Dataset"),
+    ],
+)
+def test_cli_entrypoint_execution_modes(
+    monkeypatch,
+    capsys,
+    arguments,
+    expected_mode,
+):
+    import runpy
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["data_exploration.py", *arguments],
+    )
+
+    monkeypatch.setattr(
+        Path,
+        "exists",
+        lambda self: False,
+    )
+
+    runpy.run_path(
+        cli_module.__file__,
+        run_name="__main__",
+    )
+
+    output = capsys.readouterr().out
+
+    assert expected_mode in output
+    assert "HATA: Veri dosyasi bulunamadi:" in output

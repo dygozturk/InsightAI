@@ -1,5 +1,8 @@
-
 -r requirements.txt
 
 # Automated testing
 pytest==9.2.0
+
+# Test coverage
+pytest-cov==7.1.0
+coverage==7.18.0

@@ -23,3 +23,10 @@ Thumbs.db
 
 # Performance profiling files
 *.prof
+
+# Test coverage artifacts
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+coverage.json

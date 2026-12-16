@@ -9752,3 +9752,15 @@ def test_sales_summary_unrounded_customer_coverage():
     assert result["customer_revenue_coverage"] == 50.0
 
     assert result["top_customer_revenue_share"] == 50.0
+
+def test_average_order_value_without_valid_invoices():
+    df = pd.DataFrame({
+        "Invoice": [None, None],
+        "Quantity": [2, 3],
+        "Price": [10.0, 20.0],
+    })
+
+    assert not df.empty
+    assert calculate_total_revenue(df) == 80.0
+    assert calculate_total_orders(df) == 0
+    assert calculate_average_order_value(df) == 0.0

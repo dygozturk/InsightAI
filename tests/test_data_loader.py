@@ -713,3 +713,38 @@ def test_load_alias_with_nrows(
         "000123",
         "000124",
     ]
+
+def test_resolve_ignores_non_string_column_names():
+    columns = pd.Index([
+        123,
+        None,
+        "OrderID",
+        "SKU",
+        "Quantity",
+    ])
+
+    result = resolve_retail_dtypes(columns)
+
+    assert result == {
+        "OrderID": str,
+        "SKU": str,
+    }
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["\n", "   \n", "\n\n\n"],
+)
+def test_csv_without_readable_data(tmp_path, content):
+    path = tmp_path / "blank.csv"
+
+    path.write_text(
+        content,
+        encoding="utf-8",
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="Dataset contains no readable data",
+    ):
+        load_dataset(path)

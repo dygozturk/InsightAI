@@ -670,3 +670,106 @@ def test_validation_mapping_is_idempotent(
         first_result,
         second_result,
     )
+
+@pytest.mark.parametrize(
+    "column",
+    [123, None, 1.5],
+)
+def test_normalize_rejects_non_string_columns(column):
+    df = pd.DataFrame(
+        [[1]],
+        columns=[column],
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="Column names must be strings",
+    ):
+        normalize_column_names(df)
+
+
+@pytest.mark.parametrize(
+    "column",
+    ["", " ", "   "],
+)
+def test_normalize_rejects_empty_columns(column):
+    df = pd.DataFrame({column: [1]})
+
+    with pytest.raises(
+        ValueError,
+        match="Column names cannot be empty",
+    ):
+        normalize_column_names(df)
+
+
+@pytest.mark.parametrize(
+    "columns",
+    [
+        ["Quantity", " quantity "],
+        ["Extra", "extra"],
+        ["Price", "Price"],
+    ],
+)
+def test_normalize_rejects_duplicate_columns(columns):
+    df = pd.DataFrame(
+        [[1, 2]],
+        columns=columns,
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="Duplicate column names",
+    ):
+        normalize_column_names(df)
+
+
+@pytest.mark.parametrize(
+    "exception_type",
+    [ValueError, TypeError],
+)
+def test_validation_handles_date_conversion_exception(
+    retail_data,
+    monkeypatch,
+    exception_type,
+):
+    def failed_conversion(*args, **kwargs):
+        raise exception_type("Date conversion failed")
+
+    monkeypatch.setattr(
+        "backend.data_validation.pd.to_datetime",
+        failed_conversion,
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="Invalid or incompatible dates in InvoiceDate",
+    ) as exc_info:
+        validate_retail_dataset(retail_data)
+
+    assert isinstance(
+        exc_info.value.__cause__,
+        exception_type,
+    )
+
+
+def test_validation_rejects_incompatible_date_dtype(
+    retail_data,
+    monkeypatch,
+):
+    def incompatible_conversion(*args, **kwargs):
+        return pd.Series(
+            ["invalid"] * len(retail_data),
+            index=retail_data.index,
+            dtype=object,
+        )
+
+    monkeypatch.setattr(
+        "backend.data_validation.pd.to_datetime",
+        incompatible_conversion,
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="Incompatible date types in InvoiceDate",
+    ):
+        validate_retail_dataset(retail_data)
