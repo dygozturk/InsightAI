@@ -9,27 +9,59 @@ from backend.data_cleaning import (
 )
 
 
-def run_cleaning_pipeline(df: pd.DataFrame) -> pd.DataFrame:
+def clean_classified_transactions(
+    df: pd.DataFrame,
+) -> pd.DataFrame:
+    """
+    Onceden siniflandirilmis islemleri temizler.
+
+    DataFrame'in IsCancelled ve TransactionType
+    sutunlarini icermesi gerekir.
+
+    Orijinal DataFrame'i degistirmez.
+    """
+
+    required_columns = [
+        "IsCancelled",
+        "TransactionType",
+    ]
+
+    for column in required_columns:
+        if column not in df.columns:
+            raise ValueError(
+                f"Missing required column: {column}"
+            )
+
+    cleaned_df = df.copy()
+
+    # 1. Tekrarlanan kayitlari kaldir
+    cleaned_df = remove_duplicates(cleaned_df)
+
+    # 2. Eksik musteri numaralarini yonet
+    cleaned_df = handle_missing_customers(cleaned_df)
+
+    # 3. Sadece satis islemlerini al
+    cleaned_df = filter_transactions(
+        cleaned_df,
+        "Sale",
+    )
+
+    return cleaned_df
+
+
+def run_cleaning_pipeline(
+    df: pd.DataFrame,
+) -> pd.DataFrame:
     """
     Veri temizleme adimlarini sirayla calistirir.
     Orijinal DataFrame'i degistirmez.
     """
 
-    cleaned_df = df.copy()
+    classified_df = classify_transactions(df)
 
-    # 1. Islem turlerini siniflandir
-    cleaned_df = classify_transactions(cleaned_df)
-
-    # 2. Tekrarlanan kayitlari kaldir
-    cleaned_df = remove_duplicates(cleaned_df)
-
-    # 3. Eksik musteri numaralarini yonet
-    cleaned_df = handle_missing_customers(cleaned_df)
-
-    # 4. Sadece satis islemlerini al
-    cleaned_df = filter_transactions(cleaned_df, "Sale")
-
-    return cleaned_df
+    return clean_classified_transactions(
+        classified_df
+    )
 
 
 def generate_cleaning_summary(

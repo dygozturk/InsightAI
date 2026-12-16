@@ -3,7 +3,7 @@
 ![Python](https://img.shields.io/badge/Python-3.12.1-3776AB?logo=python&logoColor=white)
 ![Pandas](https://img.shields.io/badge/Pandas-3.1.0-150458?logo=pandas&logoColor=white)
 ![NumPy](https://img.shields.io/badge/NumPy-Data%20Processing-013243?logo=numpy&logoColor=white)
-![Pytest](https://img.shields.io/badge/Tests-750%20Passed-success?logo=pytest)
+![Pytest](https://img.shields.io/badge/Tests-859%20Passed-success?logo=pytest)
 ![Analytics](https://img.shields.io/badge/Analytics-27%20Metrics-blue)
 ![Status](https://img.shields.io/badge/Status-In%20Development-orange)
 
@@ -21,7 +21,7 @@ Future development will integrate natural-language processing, large language mo
 
 ## Project Highlights
 
-- 750 passing automated tests
+- 859 passing automated tests
 - 27 structured analytical output fields
 - 525,461 real-world transaction records processed
 - 504,730 cleaned sales records
@@ -29,6 +29,8 @@ Future development will integrate natural-language processing, large language mo
 - Analytics execution reduced from 9.80 seconds to 0.91 seconds in recorded normal runs
 - 82.49% reduction in profiled analytics execution time
 - Over 6 million fewer function calls in recorded profiling runs
+- Centralized Analysis Service with CLI integration
+- Sample and full first-worksheet report parity verified
 - Modular and reusable analytics architecture
 - Strict JSON-compatible analytical reporting
 
@@ -53,10 +55,12 @@ The core data processing and retail analytics engine is currently operational.
 | Time-series analytics | Implemented |
 | Growth reliability assessment | Implemented |
 | JSON report generation | Implemented |
-| Automated testing | 750 passing tests |
+| Automated testing | 859 passing tests |
 | Full first-worksheet validation | Completed |
 | Analytics performance optimization | Completed |
-| Analysis Service | Next milestone |
+| Analysis Service | Implemented and validated |
+| CLI service integration | Implemented and validated |
+| Data layer final review | Pending |
 | REST API | Planned |
 | SQL analytics engine | Planned |
 | Interactive dashboard | Planned |
@@ -198,30 +202,16 @@ The current system follows a modular data processing architecture.
 ```mermaid
 flowchart TD
     A[CSV or Excel Dataset] --> B[Data Loader]
-    B --> C[Dataset Validation]
-    C --> D[Data Exploration]
-    D --> E[Data Quality Assessment]
+    B --> C[Central Analysis Service]
+    D[DataFrame Input] --> C
+    C --> E[Dataset Validation]
     E --> F[Transaction Classification]
-    F --> G[Data Cleaning Pipeline]
-    G --> H[Cleaned Dataset]
+    F --> G[Data Quality Assessment]
+    G --> H[Data Cleaning Pipeline]
     H --> I[Analytics Engine]
-
-    I --> J[Sales Analytics]
-    I --> K[Product Analytics]
-    I --> L[Customer Analytics]
-    I --> M[Daily Analytics]
-    I --> N[Monthly Analytics]
-    I --> O[Time-Series Coverage]
-
-    J --> P[Structured Sales Summary]
-    K --> P
-    L --> P
-    M --> P
-    N --> P
-    O --> P
-
-    P --> Q[JSON Report]
-    P --> R[Console Output]
+    I --> J[Structured Report and AnalysisResult]
+    J --> K[JSON-Compatible Service Output]
+    J --> L[CLI Console and JSON Report File]
 ```
 
 The modular design separates data loading, validation, preprocessing, analytical calculations, and reporting responsibilities.
@@ -260,6 +250,90 @@ The optimized architecture reduces repeated DataFrame operations and redundant a
 
 ---
 
+## Central Analysis Service
+
+`backend/analysis_service.py` coordinates validation, classification, quality assessment, cleaning, analytics, and report construction. The CLI reuses the centralized workflow rather than independently repeating analytical operations.
+
+| Interface | Purpose |
+|---|---|
+| `analyze_dataframe()` | Analyze a DataFrame and return a JSON-compatible report dictionary |
+| `analyze_file()` | Load and analyze a CSV or Excel file |
+| `analyze_dataframe_detailed()` | Return detailed intermediate results and timing information |
+| `AnalysisResult` | Internal dataclass containing DataFrames, report and execution durations |
+
+The service does not print console output or create physical report files. The CLI remains responsible for presentation and report persistence. Transaction classification is reused by the cleaning pipeline.
+
+### Programmatic Usage
+
+```python
+from backend.analysis_service import analyze_file
+
+report = analyze_file(
+    "data/raw/online_retail_II.xlsx",
+    sheet_name="Year 2009-2010",
+    nrows=1000,
+)
+print(report["sales_metrics"]["total_revenue"])
+```
+
+```python
+from backend.analysis_service import analyze_dataframe, analyze_dataframe_detailed
+
+# df is a DataFrame matching the retail schema.
+report = analyze_dataframe(df)
+details = analyze_dataframe_detailed(df)
+print(details.report["sales_metrics"]["total_orders"])
+```
+
+### Detailed Analysis Result
+
+The internal `AnalysisResult` dataclass contains ten fields:
+
+| Field | Purpose |
+|---|---|
+| `validated_df` | Validated dataset |
+| `classified_df` | Classified transactions |
+| `cleaned_df` | Cleaned sales records |
+| `report` | Structured report dictionary |
+| `validation_duration` | Validation duration |
+| `classification_duration` | Classification duration |
+| `quality_duration` | Quality assessment duration |
+| `cleaning_duration` | Cleaning duration |
+| `analytics_duration` | Analytics duration |
+| `total_duration` | Total service duration |
+
+Durations are measured in seconds. The detailed result is an internal Python object, not a JSON API response; its report dictionary is JSON-compatible.
+
+### Integration Validation
+
+| Check | Sample (1,000 rows) | Full first worksheet (525,461 rows) |
+|---|---|---|
+| Top-level report schema parity | Passed | Passed |
+| Quality metrics parity | Passed | Passed |
+| Cleaning metrics parity | Passed | Passed |
+| Sales metrics parity | Passed | Passed |
+| Sales output fields | 27 | 27 |
+| Strict JSON serialization | Passed | Passed |
+
+Parity compares the three metric sections and top-level keys against pre-service reports, not changing metadata values.
+
+### Recorded CLI Performance After Service Integration
+
+| Stage | Sample | Full first worksheet |
+|---|---:|---:|
+| Data loading | 0.45 s | — |
+| Validation | 0.04 s | — |
+| Classification | 0.01 s | — |
+| Data quality | 0.01 s | — |
+| Cleaning | 0.02 s | — |
+| Analytics | 0.17 s | — |
+| Analysis service | 0.24 s | 6.75 s |
+| Total execution | 1.39 s | 41.29 s |
+
+These are individual local observations, not controlled benchmarks. Service time includes its internal stages; these durations must not be added again to total execution. Historical analytics optimization measurements below remain separate.
+
+---
+
 ## Technology Stack
 
 ### Current Technologies
@@ -271,6 +345,7 @@ The optimized architecture reduces repeated DataFrame operations and redundant a
 | NumPy | Numerical operations and transaction classification |
 | OpenPyXL | Excel file processing |
 | Pytest 9.2.0 | Automated software testing |
+| Dataclasses | Internal detailed analysis result model |
 | JSON | Structured analytical reporting |
 | cProfile | Python performance profiling |
 | pstats | Profiling result analysis |
@@ -302,6 +377,7 @@ InsightAI/
 │   ├── data_quality.py
 │   ├── data_cleaning.py
 │   ├── data_pipeline.py
+│   ├── analysis_service.py
 │   ├── analytics.py
 │   └── report_generator.py
 │
@@ -318,6 +394,8 @@ InsightAI/
 ├── tests/
 │   ├── test_data_quality.py
 │   ├── test_analytics.py
+│   ├── test_analysis_service.py
+│   ├── test_data_exploration.py
 │   └── ...
 │
 ├── docs/
@@ -335,7 +413,8 @@ The raw dataset, generated reports, and profiling files are local runtime resour
 |---|---|
 | `data_loader.py` | CSV and Excel loading, file validation, and input checks |
 | `data_validation.py` | Dataset schema and data type validation |
-| `data_exploration.py` | Workflow execution and console reporting |
+| `data_exploration.py` | CLI orchestration, console reporting and report persistence |
+| `analysis_service.py` | Central analysis workflow and detailed execution results |
 | `data_quality.py` | Data quality assessment and transaction classification |
 | `data_cleaning.py` | Reusable data cleaning operations |
 | `data_pipeline.py` | Cleaning pipeline orchestration and summaries |
@@ -694,7 +773,7 @@ The optimization process focused on identifying repeated calculations, reducing 
 | Input records | 525,461 |
 | Cleaned sales records | 504,730 |
 | Data retention rate | 96.05% |
-| Automated tests | 750 passing |
+| Automated tests at analytics optimization milestone | 750 passing |
 
 ### Normal Execution Performance
 
@@ -903,7 +982,7 @@ reports/data_quality_report_full.json
 
 Automated testing is a core part of the development process.
 
-The project currently has **750 passing automated tests**.
+The project currently has **859 passing automated tests**.
 
 ### Testing Progress
 
@@ -912,7 +991,8 @@ The project currently has **750 passing automated tests**.
 | December 8, 2026 | 277 |
 | December 14, 2026 | 532 |
 | December 15, 2026 | 744 |
-| December 16, 2026 | 750 |
+| December 16, 2026 — Analytics milestone | 750 |
+| December 16, 2026 — Service and CLI milestone | 859 |
 
 ### Testing Coverage Areas
 
@@ -951,6 +1031,12 @@ The project currently has **750 passing automated tests**.
 - Redundant function call prevention
 - JSON serialization
 - JSON round-trip validation
+- Analysis Service input validation and error handling
+- File and DataFrame analysis parity
+- Detailed analysis result validation
+- Classification reuse and regression checks
+- CLI argument handling and integration
+- Sample and full first-worksheet report parity
 
 Parameterized tests are used to validate multiple input scenarios while minimizing duplicated test code.
 
@@ -962,10 +1048,21 @@ json.dumps(summary, allow_nan=False)
 
 This helps identify invalid non-finite numerical values before future API integration.
 
+### Service and CLI Test Suites
+
+| Suite | Passing tests |
+|---|---:|
+| Analytics and existing data-layer suites | 750 |
+| Analysis Service | 86 |
+| CLI integration | 23 |
+| Total | 859 |
+
+Passing tests do not imply 100% code coverage.
+
 ### Latest Verified Test Result
 
 ```text
-750 passed
+859 passed in 27.88s
 ```
 
 ### Additional Quality Checks
@@ -1063,9 +1160,9 @@ The program performs:
 
 1. Dataset loading
 2. Dataset validation
-3. Data exploration
+3. Transaction classification
 4. Data quality assessment
-5. Transaction classification
+5. Data exploration and presentation of intermediate results
 6. Data cleaning
 7. Sales analytics
 8. Product analytics
@@ -1092,6 +1189,14 @@ Run analytics tests:
 
 ```bash
 python -m pytest tests/test_analytics.py -v
+```
+
+---
+
+Run service and CLI tests:
+
+```bash
+python -m pytest tests/test_analysis_service.py tests/test_data_exploration.py -v
 ```
 
 ---
@@ -1153,13 +1258,16 @@ python -m pytest tests/test_analytics.py -v
 
 ### Phase 4 — Analysis Service and Data Layer Integration
 
-- [ ] Central Analysis Service
-- [ ] Data loading and validation integration
-- [ ] Cleaning pipeline integration
-- [ ] Analytics engine integration
-- [ ] Centralized report generation
-- [ ] Service-level error handling
-- [ ] Service-level automated testing
+- [x] Central Analysis Service
+- [x] Data loading and validation integration
+- [x] Cleaning pipeline integration
+- [x] Analytics engine integration
+- [x] Centralized report generation
+- [x] Service-level error handling
+- [x] Service-level automated testing
+- [x] Detailed analysis result and stage timings
+- [x] CLI service integration and automated testing
+- [x] Sample and full first-worksheet report parity
 - [ ] Data layer final validation
 
 ### Phase 5 — API and SQL Integration
@@ -1241,7 +1349,7 @@ Performance improvements are evaluated alongside regression tests and real datas
 - Monthly coverage does not guarantee complete daily coverage.
 - Customer-specific analytics depend on available customer identifiers and valid invoice identifiers.
 - Unknown customers are retained in overall sales analytics.
-- The central Analysis Service is not yet implemented.
+- The central Analysis Service is implemented for the current retail schema; broader data layer review remains pending.
 - The analytics engine does not yet provide a public REST API.
 - SQL-based analytical querying is not yet implemented.
 - Interactive dashboards and natural-language interfaces are not yet implemented.

@@ -1,31 +1,26 @@
 import argparse
 from pathlib import Path
 from time import perf_counter
-from backend.data_validation import validate_retail_dataset
 
 import pandas as pd
 
-from backend.analytics import (
-    generate_sales_summary
+from backend.analysis_service import (
+    analyze_dataframe_detailed,
 )
+
 from backend.data_loader import (
     RETAIL_DTYPES,
     load_dataset,
 )
-from backend.data_pipeline import (
-    run_cleaning_pipeline,
-    generate_cleaning_summary
-)
+
 from backend.data_quality import (
-    classify_transactions,
     get_missing_values,
     get_duplicate_count,
-    generate_quality_summary
+    generate_quality_summary,
 )
-from backend.report_generator import (
-    save_quality_report,
-    create_report_metadata
-)
+
+from backend.report_generator import save_quality_report
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_PATH = BASE_DIR / "data" / "raw" / "online_retail_II.xlsx"
@@ -84,19 +79,22 @@ def main(sample_size=1000):
 
     print("\n--- VERI DOGRULAMA ---")
 
-    validation_start_time = perf_counter()
+    analysis_result = analyze_dataframe_detailed(
+        sample_df,
+        source=DATA_PATH.name,
+    )
 
-    sample_df = validate_retail_dataset(sample_df)
+    sample_df = analysis_result.validated_df
 
     validation_duration = (
-        perf_counter() - validation_start_time
+        analysis_result.validation_duration
     )
 
     print("Veri dogrulama basarili!")
     print(f"Dogrulanan kayit sayisi: {len(sample_df):,}")
     print(f"Veri dogrulama suresi: {validation_duration:.2f} saniye")
     
-    raw_df = sample_df.copy()
+    raw_df = analysis_result.validated_df
 
     print(f"Satir sayisi: {sample_df.shape[0]}")
     print(f"Sutun sayisi: {sample_df.shape[1]}")
@@ -127,7 +125,7 @@ def main(sample_size=1000):
     
     print("\n--- IPTAL ISLEMI ANALIZI ---")
 
-    sample_df = classify_transactions(sample_df)
+    sample_df = analysis_result.classified_df
 
     cancelled_count = sample_df["IsCancelled"].sum()
     negative_quantity_count = (sample_df["Quantity"] < 0).sum()
@@ -167,7 +165,7 @@ def main(sample_size=1000):
 
     print("\n--- OTOMATIK VERI KALITESI OZETI ---")
 
-    quality_summary = generate_quality_summary(sample_df)
+    quality_summary = analysis_result.report["quality_metrics"]
 
     for metric, value in quality_summary.items():
         print(f"{metric}: {value}")
@@ -175,7 +173,7 @@ def main(sample_size=1000):
 
     print("\n--- VERI TEMIZLEME PIPELINE ---")
 
-    cleaned_df = run_cleaning_pipeline(raw_df)
+    cleaned_df = analysis_result.cleaned_df
 
     print(f"Ham veri satir sayisi: {len(raw_df)}")
     print(f"Temizlenmis veri satir sayisi: {len(cleaned_df)}")
@@ -191,41 +189,23 @@ def main(sample_size=1000):
 
     print("\n--- VERI TEMIZLEME OZET RAPORU ---")
 
-    cleaning_summary = generate_cleaning_summary(
-        raw_df,
-        cleaned_df
-    )
+    cleaning_summary = analysis_result.report["cleaning_metrics"]
 
     for metric, value in cleaning_summary.items():
         print(f"{metric}: {value}")
 
     print("\n--- JSON RAPORU OLUSTURULUYOR ---")
 
-    metadata = create_report_metadata(
-        source=DATA_PATH.name,
-        report_type="data_quality",
-        sample_size=len(raw_df)
-    )
+    report_data = analysis_result.report
 
-    report_data = {
-        "metadata": metadata,
-        "quality_metrics": quality_summary,
-        "cleaning_metrics": cleaning_summary
-    }
+    sales_summary = report_data["sales_metrics"]
 
-    # Satis analizi sonuclarini rapora ekle
-    analytics_start_time = perf_counter()
-    sales_summary = generate_sales_summary(cleaned_df)
-    analytics_duration = (
-        perf_counter() - analytics_start_time
-    )
+    analytics_duration = analysis_result.analytics_duration
 
     print(
         f"Analiz motoru calisma suresi: "
         f"{analytics_duration:.2f} saniye"
     )
-    
-    report_data["sales_metrics"] = sales_summary
     
     if sample_size is None:
         report_filename = "data_quality_report_full.json"
@@ -488,8 +468,36 @@ def main(sample_size=1000):
     total_duration = perf_counter() - start_time
 
     print("\n--- PERFORMANCE SUMMARY ---")
+
     print(f"Data loading: {load_duration:.2f} seconds")
+
+    print(
+        f"Validation: "
+        f"{analysis_result.validation_duration:.2f} seconds"
+    )
+
+    print(
+        f"Classification: "
+        f"{analysis_result.classification_duration:.2f} seconds"
+    )
+
+    print(
+        f"Data quality: "
+        f"{analysis_result.quality_duration:.2f} seconds"
+    )
+
+    print(
+        f"Cleaning: "
+        f"{analysis_result.cleaning_duration:.2f} seconds"
+    )
+
     print(f"Analytics: {analytics_duration:.2f} seconds")
+
+    print(
+        f"Analysis service: "
+        f"{analysis_result.total_duration:.2f} seconds"
+    )
+
     print(f"Total execution: {total_duration:.2f} seconds")
 
 
