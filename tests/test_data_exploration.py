@@ -387,4 +387,3 @@ def test_cli_help_argument():
     assert result.returncode == 0
     assert "--sample-size" in result.stdout
     assert "--full" in result.stdout
-
