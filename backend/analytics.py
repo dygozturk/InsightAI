@@ -175,7 +175,7 @@ def get_top_selling_products(
         or top_n <= 0
     ):
         raise ValueError("top_n pozitif bir sayi olmalidir.")
-    
+
     product_df = filter_product_records(df)
 
     product_descriptions = get_product_descriptions(
@@ -383,7 +383,7 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
     average_items_per_order = sales_metrics[
         "average_items_per_order"
     ]
-    
+
     customer_metrics = calculate_customer_metrics(
         df,
         top_n=10,
@@ -449,7 +449,7 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
     top_revenue_products = product_rankings[
         "top_revenue_products"
     ]
-    
+
     daily_metrics = calculate_daily_metrics(df)
 
     daily_revenue = daily_metrics[
@@ -465,7 +465,7 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
         daily_result["Date"] = (
             daily_result["Date"].dt.strftime("%Y-%m-%d")
         )
-    
+
     time_series_coverage = calculate_time_series_coverage(df)
 
     monthly_metrics = calculate_monthly_metrics(
@@ -496,7 +496,7 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
             monthly_result["Month"].astype(str)
         )
 
-    
+
     summary = {
         "total_revenue": round(float(total_revenue), 2),
         "average_order_value": round(float(average_order_value), 2),
@@ -515,7 +515,7 @@ def generate_sales_summary(df: pd.DataFrame) -> dict:
         "average_units_per_customer": average_units_per_customer,
         "single_purchase_customers": single_purchase_customers,
         "single_purchase_customer_rate": single_purchase_customer_rate,
-        "daily_revenue": dataframe_to_records(daily_revenue), 
+        "daily_revenue": dataframe_to_records(daily_revenue),
         "monthly_revenue": dataframe_to_records(monthly_revenue),
         "monthly_orders": dataframe_to_records(monthly_orders),
         "daily_orders": dataframe_to_records(daily_orders),

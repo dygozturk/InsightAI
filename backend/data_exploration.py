@@ -65,7 +65,7 @@ def main(sample_size=1000):
 
     print("\n--- VERI YUKLEME VE KALITE ANALIZI ---")
     load_start_time = perf_counter()
-    
+
     sample_df = load_dataset(
         file_path=DATA_PATH,
         sheet_name="Year 2009-2010",
@@ -93,7 +93,7 @@ def main(sample_size=1000):
     print("Veri dogrulama basarili!")
     print(f"Dogrulanan kayit sayisi: {len(sample_df):,}")
     print(f"Veri dogrulama suresi: {validation_duration:.2f} saniye")
-    
+
     raw_df = analysis_result.validated_df
 
     print(f"Satir sayisi: {sample_df.shape[0]}")
@@ -110,7 +110,7 @@ def main(sample_size=1000):
 
     print("\nNegatif veya sifir fiyatli kayit sayisi:")
     print((sample_df["Price"] <= 0).sum())
-    
+
     print("\n--- NEGATIF VEYA SIFIR MIKTARLI KAYITLAR ---")
     invalid_quantity = sample_df[sample_df["Quantity"] <= 0]
     print(invalid_quantity.head(10).to_string(index=False))
@@ -122,7 +122,7 @@ def main(sample_size=1000):
     print("\n--- MUSTERI NUMARASI EKSIK KAYITLAR ---")
     missing_customers = sample_df[sample_df["Customer ID"].isna()]
     print(missing_customers.head(10).to_string(index=False))
-    
+
     print("\n--- IPTAL ISLEMI ANALIZI ---")
 
     sample_df = analysis_result.classified_df
@@ -145,7 +145,7 @@ def main(sample_size=1000):
     print(
         ((sample_df["Quantity"] < 0) & ~sample_df["IsCancelled"]).sum()
     )
-    
+
     print("\n--- HAM VERI KALITESI OZETI ---")
 
     raw_quality_summary = generate_quality_summary(raw_df)
@@ -169,7 +169,7 @@ def main(sample_size=1000):
 
     for metric, value in quality_summary.items():
         print(f"{metric}: {value}")
-    
+
 
     print("\n--- VERI TEMIZLEME PIPELINE ---")
 
@@ -206,7 +206,7 @@ def main(sample_size=1000):
         f"Analiz motoru calisma suresi: "
         f"{analytics_duration:.2f} saniye"
     )
-    
+
     if sample_size is None:
         report_filename = "data_quality_report_full.json"
     elif sample_size == 1000:
@@ -227,12 +227,12 @@ def main(sample_size=1000):
 
 
     print("\n--- SATIS ANALITIGI ---")
-    
+
     print(
         f"Toplam satilan urun adedi: "
         f"{sales_summary['total_units_sold']:,}"
     )
-    
+
     print(
         f"Siparis basina ortalama urun adedi: "
         f"{sales_summary['average_items_per_order']:,.2f}"
@@ -242,13 +242,13 @@ def main(sample_size=1000):
 
     total_revenue = sales_summary["total_revenue"]
     print(f"Toplam satis geliri: {total_revenue:,.2f}")
-    
+
     average_order_value = sales_summary["average_order_value"]
     print(f"Ortalama siparis tutari (AOV): {average_order_value:,.2f}")
-    
+
     total_orders = sales_summary["total_orders"]
     print(f"Toplam benzersiz siparis sayisi: {total_orders}")
-    
+
     print(
         f"Toplam benzersiz musteri sayisi: "
         f"{sales_summary['total_customers']:,}"
@@ -258,22 +258,22 @@ def main(sample_size=1000):
         f"Musteri basina ortalama siparis sayisi: "
         f"{sales_summary['average_orders_per_customer']:,.2f}"
     )
-    
+
     print(
         f"Tekrar alisveris yapan musteri sayisi: "
         f"{sales_summary['repeat_customers']:,}"
     )
-    
+
     print(
         f"Tekrar alisveris yapan musteri orani: "
         f"{sales_summary['repeat_customer_rate']:,.2f}%"
     )
-    
+
     print(
         f"Musteri basina ortalama gelir: "
         f"{sales_summary['average_revenue_per_customer']:,.2f}"
     )
-    
+
     print("\nEn cok gelir getiren 10 musteri:")
 
     for rank, customer in enumerate(
@@ -285,12 +285,12 @@ def main(sample_size=1000):
             f"Musteri ID: {customer['Customer ID']} | "
             f"Gelir: {customer['Revenue']:,.2f}"
         )
-    
+
     print(
         f"En cok gelir getiren 10 musterinin gelir payi: "
         f"{sales_summary['top_customer_revenue_share']:,.2f}%"
     )
-    
+
     print(
         f"Musteri basina ortalama urun adedi: "
         f"{sales_summary['average_units_per_customer']:,.2f}"
@@ -398,7 +398,7 @@ def main(sample_size=1000):
         f"Customer Revenue Coverage: "
         f"{sales_summary['customer_revenue_coverage']:.2f}%"
     )
-    
+
     print("\n--- TIME SERIES COVERAGE ---")
 
     coverage = sales_summary["time_series_coverage"]
@@ -443,7 +443,7 @@ def main(sample_size=1000):
     )
 
     print(f"Partial Months: {partial_months_text}")
-    
+
     top_products = pd.DataFrame(
         sales_summary["top_selling_products"],
         columns=[

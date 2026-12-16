@@ -326,7 +326,7 @@ def test_generate_sales_summary_json_serializable():
         "Description": ["Kalem", "Defter"],
         "Quantity": [5, 2],
         "Price": [10.0, 25.0],
-        "InvoiceDate": pd.to_datetime(["2009-12-01"] * 2) 
+        "InvoiceDate": pd.to_datetime(["2009-12-01"] * 2)
     })
 
     summary = generate_sales_summary(df)
@@ -441,7 +441,7 @@ def test_generate_sales_summary_schema():
         "time_series_coverage",
         "top_selling_products",
     }
-    
+
     expected_coverage_keys = {
     "start_date",
         "end_date",
@@ -491,7 +491,7 @@ def test_generate_sales_summary_schema():
     assert isinstance(summary["time_series_coverage"], dict)
     assert set(summary["time_series_coverage"].keys()) == expected_coverage_keys
     assert isinstance(summary["top_selling_products"],list)
-    
+
 def test_generate_sales_summary_missing_price_column():
 
     df = pd.DataFrame({
@@ -6533,8 +6533,8 @@ def test_monthly_growth_reliability_schema():
     assert all(
         isinstance(status, str)
         for status in result["GrowthStatus"]
-    )                                        
-    
+    )
+
 def test_monthly_growth_reliability_missing_dates():
     df = pd.DataFrame({
         "InvoiceDate": pd.to_datetime([
@@ -6602,7 +6602,7 @@ def test_sales_summary_growth_reliability_schema(
             record["GrowthRate"] is None
             or isinstance(record["GrowthRate"], (int, float))
         )
- 
+
 def test_sales_summary_growth_reliability_consistency(
     time_series_sales_data
 ):
@@ -6624,8 +6624,8 @@ def test_sales_summary_growth_reliability_consistency(
         )
 
         if record["IsComparable"]:
-            assert record["GrowthRate"] is not None     
-            
+            assert record["GrowthRate"] is not None
+
 def test_sales_summary_growth_partial_coverage_consistency(
     time_series_sales_data
 ):
@@ -6659,7 +6659,7 @@ def test_sales_summary_growth_reliability_empty(
 
     summary = generate_sales_summary(df)
 
-    assert summary["monthly_revenue_growth"] == []                           
+    assert summary["monthly_revenue_growth"] == []
 
 def test_sales_summary_growth_reliability_function_consistency(
     time_series_sales_data
@@ -6722,8 +6722,8 @@ def test_product_rankings_consistency(top_n):
     pd.testing.assert_frame_equal(
         result["top_revenue_products"],
         get_top_revenue_products(df, top_n=top_n)
-    )    
-    
+    )
+
 @pytest.mark.parametrize(
     "top_n",
     [0, -1, 1.5, "10", True]
@@ -6739,7 +6739,7 @@ def test_product_rankings_invalid_top_n(top_n):
 
     with pytest.raises(ValueError, match="top_n"):
         calculate_product_rankings(df, top_n=top_n)
-        
+
 @pytest.mark.parametrize(
     "missing_column",
     ["StockCode", "Description", "Quantity", "Price"]
@@ -6757,7 +6757,7 @@ def test_product_rankings_missing_column(missing_column):
 
     with pytest.raises(ValueError, match=missing_column):
         calculate_product_rankings(df)
-        
+
 def test_product_rankings_no_mutation():
 
     df = pd.DataFrame({
@@ -6772,7 +6772,7 @@ def test_product_rankings_no_mutation():
     calculate_product_rankings(df)
 
     pd.testing.assert_frame_equal(df, original_df)
-    
+
 def test_product_rankings_empty():
 
     df = pd.DataFrame({
@@ -6865,7 +6865,7 @@ def test_product_rankings_only_non_products():
         result["top_revenue_products"],
         get_top_revenue_products(df)
     )
-    
+
 def test_product_rankings_normalized_exclusions():
 
     df = pd.DataFrame({
@@ -6950,7 +6950,7 @@ def test_product_rankings_all_descriptions_missing():
 
     assert selling.iloc[0]["Quantity"] == 8
     assert revenue.iloc[0]["Revenue"] == 80.0
-    
+
 def test_product_rankings_json_serializable():
 
     df = pd.DataFrame({
@@ -7011,7 +7011,7 @@ def test_sales_summary_product_rankings_consistency(
     assert (
         summary["top_revenue_products"]
         == expected_revenue
-    )            
+    )
 
 def test_sales_summary_top_selling_products_schema(
     time_series_sales_data
@@ -7284,7 +7284,7 @@ def test_customer_metrics_invalid_top_n(
             time_series_sales_data,
             top_n=top_n
         )
-        
+
 def test_customer_metrics_revenue_precision():
 
     df = pd.DataFrame({
@@ -7304,7 +7304,7 @@ def test_customer_metrics_revenue_precision():
     assert result["top_revenue_customers"][
         "Revenue"
     ].tolist() == [20.0]
-    
+
 def test_customer_metrics_no_mutation(
     time_series_sales_data
 ):
@@ -7334,7 +7334,7 @@ def test_sales_summary_shared_customer_metrics(
             continue
 
         assert summary[key] == value
-        
+
 def test_sales_summary_shared_customer_rankings(
     time_series_sales_data
 ):
@@ -7349,7 +7349,7 @@ def test_sales_summary_shared_customer_rankings(
     summary = generate_sales_summary(df)
 
     assert summary["top_revenue_customers"] == expected
-    
+
 def test_sales_summary_customer_metrics_called_once(
     time_series_sales_data,
     monkeypatch
@@ -7383,7 +7383,7 @@ def test_sales_summary_customer_metrics_called_once(
     )
 
     assert call_count == 1
-    
+
 def test_sales_summary_no_redundant_customer_calls(
     time_series_sales_data,
     monkeypatch
@@ -7449,7 +7449,7 @@ def test_sales_summary_shared_customer_metrics_json(
     assert len(
         restored["top_revenue_customers"]
     ) == 3
-    
+
 @pytest.mark.parametrize(
     "metric_name, function_name",
     [
@@ -7747,8 +7747,8 @@ def test_monthly_metrics_year_transition():
         "comparable"
     )
 
-    assert growth.iloc[1]["IsComparable"]    
-    
+    assert growth.iloc[1]["IsComparable"]
+
 def test_monthly_metrics_unsorted_dates(
     time_series_sales_data
 ):
@@ -7802,7 +7802,7 @@ def test_monthly_metrics_missing_dates():
     assert result["monthly_aov"][
         "AOV"
     ].tolist() == [100.0, 200.0]
-    
+
 def test_monthly_metrics_unique_orders():
 
     df = pd.DataFrame({
@@ -7855,7 +7855,7 @@ def test_monthly_metrics_aov_precision():
     assert result["monthly_aov"].iloc[0][
         "AOV"
     ] == 0.01
-    
+
 def test_monthly_metrics_zero_orders():
 
     df = pd.DataFrame({
@@ -8057,7 +8057,7 @@ def test_sales_summary_shared_monthly_metrics_empty(
     for key in monthly_keys:
 
         assert summary[key] == []
-    
+
 def test_sales_summary_daily_metrics_preserved(
     time_series_sales_data
 ):
@@ -8424,7 +8424,7 @@ def test_daily_metrics_invalid_date(
 
     with pytest.raises(ValueError):
         calculate_daily_metrics(df)
-    
+
 def test_daily_metrics_missing_dates():
 
     df = pd.DataFrame({
@@ -9169,7 +9169,7 @@ def test_customer_metrics_no_redundant_revenue(
         assert result[
             "top_customer_revenue_share"
         ] == 100.0
-    
+
 def test_customer_metrics_default_revenue_calculation(
     time_series_sales_data,
     monkeypatch

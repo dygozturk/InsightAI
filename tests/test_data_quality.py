@@ -1,7 +1,7 @@
 import pandas as pd
 
 from backend.data_quality import (
-        get_missing_values, 
+        get_missing_values,
         get_duplicate_count,
         classify_transactions,
         generate_quality_summary
@@ -20,7 +20,7 @@ def test_get_missing_values():
     assert result["Product"] == 0
     assert result["Price"] == 1
     assert result["Customer"] == 1
-    
+
 def test_get_duplicate_count():
     df = pd.DataFrame({
         "Product": ["Kalem", "Defter", "Kalem", "Silgi", "Defter"],
@@ -50,7 +50,7 @@ def test_classify_transactions():
 
     assert "TransactionType" not in df.columns
     assert "IsCancelled" not in df.columns
-    
+
 def test_generate_quality_summary():
     # Test icin kucuk bir veri seti olusturuyoruz.
     df = pd.DataFrame({

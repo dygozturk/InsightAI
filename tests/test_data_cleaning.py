@@ -27,7 +27,7 @@ def test_remove_duplicates():
 
     # Temizlenmis veride tekrar olmamali
     assert cleaned_df.duplicated().sum() == 0
-    
+
 def test_handle_missing_customers():
     # Ornek musteri verileri
     df = pd.DataFrame({
