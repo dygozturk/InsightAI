@@ -421,3 +421,609 @@ def test_upload_response_schema(client):
             components[model_name]["additionalProperties"]
             is False
         )
+
+@pytest.mark.parametrize("extension", ["csv", "xlsx"])
+def test_upload_dataset_without_sales(
+    client,
+    extension,
+):
+    csv_content = (
+        "Invoice,StockCode,Description,Quantity,"
+        "InvoiceDate,Price,Customer ID,Country\n"
+        "C001,85048,Kalem,-2,2009-12-01,3.50,"
+        "101,United Kingdom\n"
+        "C002,22041,Defter,-1,2009-12-02,5.00,"
+        "102,France\n"
+    ).encode("utf-8")
+
+    if extension == "xlsx":
+        df = pd.read_csv(
+            BytesIO(csv_content),
+            dtype={
+                "Invoice": str,
+                "StockCode": str,
+                "Customer ID": str,
+            },
+        )
+
+        buffer = BytesIO()
+
+        df.to_excel(
+            buffer,
+            index=False,
+            engine="openpyxl",
+        )
+
+        content = buffer.getvalue()
+
+    else:
+        content = csv_content
+
+    filename = f"cancellations.{extension}"
+
+    response = client.post(
+        "/analysis/upload",
+        files={
+            "file": (
+                filename,
+                content,
+                "application/octet-stream",
+            )
+        },
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["metadata"]["source"] == filename
+    assert result["metadata"]["sample_size"] == 2
+
+    assert result["quality_metrics"]["total_rows"] == 2
+
+    cleaning = result["cleaning_metrics"]
+
+    assert cleaning["raw_rows"] == 2
+    assert cleaning["cleaned_rows"] == 0
+    assert cleaning["removed_rows"] == 2
+    assert cleaning["retention_rate"] == 0
+
+    sales = result["sales_metrics"]
+
+    assert sales["total_revenue"] == 0
+    assert sales["total_orders"] == 0
+    assert sales["total_units_sold"] == 0
+    assert sales["total_customers"] == 0
+    assert sales["average_order_value"] == 0
+
+    assert sales["top_selling_products"] == []
+    assert sales["top_revenue_products"] == []
+    assert sales["daily_revenue"] == []
+    assert sales["monthly_revenue"] == []
+    assert sales["monthly_revenue_growth"] == []
+
+    coverage = sales["time_series_coverage"]
+
+    assert coverage["start_date"] is None
+    assert coverage["end_date"] is None
+    assert coverage["observed_months"] == 0
+    assert coverage["monthly_coverage_rate"] == 0
+
+def test_upload_header_only_dataset(client):
+    content = (
+        "Invoice,StockCode,Description,Quantity,"
+        "InvoiceDate,Price,Customer ID,Country\n"
+    ).encode("utf-8")
+
+    response = client.post(
+        "/analysis/upload",
+        files={
+            "file": (
+                "header_only.csv",
+                content,
+                "text/csv",
+            )
+        },
+    )
+
+    assert response.status_code == 422
+
+    assert (
+        response.json()["detail"]
+        == "Invalid or unreadable dataset."
+    )
+
+@pytest.mark.parametrize(
+    "start_date,end_date,first_price,second_price,"
+    "missing_months,partial_months,coverage_rate,"
+    "growth_rate,growth_status,is_comparable",
+    [
+        pytest.param(
+            "2009-12-01", "2010-02-28",
+            10, 20,
+            ["2010-01"], [], 66.67,
+            None, "missing_previous_month", False,
+            id="missing-month",
+        ),
+        pytest.param(
+            "2009-12-15", "2010-01-10",
+            10, 20,
+            [], ["2009-12", "2010-01"], 100,
+            100, "partial_period", False,
+            id="partial-period",
+        ),
+        pytest.param(
+            "2009-12-01", "2010-01-31",
+            20, 10,
+            [], [], 100,
+            -50, "comparable", True,
+            id="comparable-decline",
+        ),
+    ],
+)
+def test_upload_time_series_scenarios(
+    client,
+    start_date,
+    end_date,
+    first_price,
+    second_price,
+    missing_months,
+    partial_months,
+    coverage_rate,
+    growth_rate,
+    growth_status,
+    is_comparable,
+):
+    content = (
+        "Invoice,StockCode,Description,Quantity,"
+        "InvoiceDate,Price,Customer ID,Country\n"
+        f"001,85048,Kalem,1,{start_date},{first_price},"
+        "101,United Kingdom\n"
+        f"002,85048,Kalem,1,{end_date},{second_price},"
+        "102,France\n"
+    ).encode("utf-8")
+
+    response = client.post(
+        "/analysis/upload",
+        files={
+            "file": (
+                "time_series.csv",
+                content,
+                "text/csv",
+            )
+        },
+    )
+
+    assert response.status_code == 200
+
+    sales = response.json()["sales_metrics"]
+
+    assert sales["total_revenue"] == pytest.approx(
+        first_price + second_price
+    )
+
+    coverage = sales["time_series_coverage"]
+
+    assert coverage["start_date"] == start_date
+    assert coverage["end_date"] == end_date
+    assert coverage["observed_months"] == 2
+    assert coverage["expected_months"] == 2 + len(missing_months)
+    assert coverage["missing_months"] == missing_months
+    assert coverage["missing_month_count"] == len(missing_months)
+    assert coverage["partial_months"] == partial_months
+    assert coverage["partial_month_count"] == len(partial_months)
+
+    assert coverage["monthly_coverage_rate"] == pytest.approx(
+        coverage_rate
+    )
+
+    growth = sales["monthly_revenue_growth"]
+
+    assert len(growth) == 2
+
+    assert growth[0]["GrowthRate"] is None
+    assert growth[0]["GrowthStatus"] == "no_previous_month"
+    assert growth[0]["IsComparable"] is False
+
+    assert growth[1]["GrowthRate"] == growth_rate
+    assert growth[1]["GrowthStatus"] == growth_status
+    assert growth[1]["IsComparable"] is is_comparable
+
+def test_upload_mixed_transactions(client):
+    content = (
+        "Invoice,StockCode,Description,Quantity,"
+        "InvoiceDate,Price,Customer ID,Country\n"
+        "001,85048,Kalem,2,2009-12-01,3.50,"
+        "101,United Kingdom\n"
+        "001,85048,Kalem,2,2009-12-01,3.50,"
+        "101,United Kingdom\n"
+        "002,22041,Defter,1,2009-12-02,5.00,"
+        "102,France\n"
+        "C003,85048,Kalem,-1,2009-12-02,3.50,"
+        "101,United Kingdom\n"
+    ).encode("utf-8")
+
+    response = client.post(
+        "/analysis/upload",
+        files={
+            "file": (
+                "mixed_transactions.csv",
+                content,
+                "text/csv",
+            )
+        },
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    quality = result["quality_metrics"]
+
+    assert quality["total_rows"] == 4
+    assert quality["duplicate_rows"] == 1
+
+    cleaning = result["cleaning_metrics"]
+
+    assert cleaning["raw_rows"] == 4
+    assert cleaning["cleaned_rows"] == 2
+    assert cleaning["removed_rows"] == 2
+    assert cleaning["retention_rate"] == 50
+    assert cleaning["remaining_duplicates"] == 0
+
+    sales = result["sales_metrics"]
+
+    assert sales["total_revenue"] == pytest.approx(12)
+    assert sales["total_orders"] == 2
+    assert sales["total_units_sold"] == 3
+    assert sales["total_customers"] == 2
+    assert sales["average_order_value"] == pytest.approx(6)
+
+    assert sales["top_selling_products"][0]["StockCode"] == "85048"
+    assert sales["top_selling_products"][0]["Quantity"] == 2
+
+@pytest.mark.parametrize(
+    "first_customer,expected_customers,"
+    "expected_missing,expected_data_coverage,"
+    "expected_revenue_coverage,expected_top_customers",
+    [
+        pytest.param(
+            "101", 1, 1, 50, 25,
+            [{"Customer ID": "101", "Revenue": 10.0}],
+            id="partially-known-customers",
+        ),
+        pytest.param(
+            "", 0, 2, 0, 0, [],
+            id="all-customers-unknown",
+        ),
+    ],
+)
+def test_upload_customer_coverage_scenarios(
+    client,
+    first_customer,
+    expected_customers,
+    expected_missing,
+    expected_data_coverage,
+    expected_revenue_coverage,
+    expected_top_customers,
+):
+    content = (
+        "Invoice,StockCode,Description,Quantity,"
+        "InvoiceDate,Price,Customer ID,Country\n"
+        f"001,85048,Kalem,1,2009-12-01,10,"
+        f"{first_customer},United Kingdom\n"
+        "002,22041,Defter,1,2009-12-02,30,"
+        ",France\n"
+    ).encode("utf-8")
+
+    response = client.post(
+        "/analysis/upload",
+        files={
+            "file": (
+                "customer_coverage.csv",
+                content,
+                "text/csv",
+            )
+        },
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    cleaning = result["cleaning_metrics"]
+
+    assert cleaning["raw_rows"] == 2
+    assert cleaning["cleaned_rows"] == 2
+    assert cleaning["removed_rows"] == 0
+    assert cleaning["retention_rate"] == 100
+
+    assert (
+        cleaning["remaining_missing_customers"]
+        == expected_missing
+    )
+
+    sales = result["sales_metrics"]
+
+    assert sales["total_revenue"] == pytest.approx(40)
+    assert sales["total_orders"] == 2
+    assert sales["total_units_sold"] == 2
+    assert sales["total_customers"] == expected_customers
+    assert sales["average_order_value"] == pytest.approx(20)
+
+    assert sales["customer_data_coverage"] == pytest.approx(
+        expected_data_coverage
+    )
+
+    assert sales["customer_revenue_coverage"] == pytest.approx(
+        expected_revenue_coverage
+    )
+
+    assert sales["top_revenue_customers"] == expected_top_customers
+
+@pytest.mark.parametrize("extension", ["csv", "xlsx"])
+def test_upload_preserves_identifier_zeros(
+    client,
+    extension,
+):
+    csv_content = (
+        "Invoice,StockCode,Description,Quantity,"
+        "InvoiceDate,Price,Customer ID,Country\n"
+        "0001,00042,Kalem,1,2009-12-01,10,"
+        "00007,United Kingdom\n"
+        "1,42,Defter,1,2009-12-02,20,"
+        "7,France\n"
+    ).encode("utf-8")
+
+    if extension == "xlsx":
+        df = pd.read_csv(
+            BytesIO(csv_content),
+            dtype={
+                "Invoice": str,
+                "StockCode": str,
+                "Customer ID": str,
+            },
+        )
+
+        buffer = BytesIO()
+
+        df.to_excel(
+            buffer,
+            index=False,
+            engine="openpyxl",
+        )
+
+        content = buffer.getvalue()
+
+    else:
+        content = csv_content
+
+    response = client.post(
+        "/analysis/upload",
+        files={
+            "file": (
+                f"identifiers.{extension}",
+                content,
+                "application/octet-stream",
+            )
+        },
+    )
+
+    assert response.status_code == 200
+
+    sales = response.json()["sales_metrics"]
+
+    assert sales["total_orders"] == 2
+    assert sales["total_customers"] == 2
+    assert sales["total_revenue"] == pytest.approx(30)
+
+    product_codes = {
+        item["StockCode"]
+        for item in sales["top_selling_products"]
+    }
+
+    customer_ids = {
+        item["Customer ID"]
+        for item in sales["top_revenue_customers"]
+    }
+
+    assert product_codes == {"00042", "42"}
+    assert customer_ids == {"00007", "7"}
+def test_upload_missing_product_description(client):
+    content = (
+        "Invoice,StockCode,Description,Quantity,"
+        "InvoiceDate,Price,Customer ID,Country\n"
+        "001,85048,,2,2009-12-01,10,"
+        "101,United Kingdom\n"
+    ).encode("utf-8")
+
+    response = client.post(
+        "/analysis/upload",
+        files={
+            "file": (
+                "missing_description.csv",
+                content,
+                "text/csv",
+            )
+        },
+    )
+
+    assert response.status_code == 200
+
+    sales = response.json()["sales_metrics"]
+
+    assert sales["total_revenue"] == pytest.approx(20)
+
+    assert sales["top_selling_products"] == [
+        {
+            "StockCode": "85048",
+            "Description": None,
+            "Quantity": 2,
+        }
+    ]
+
+    assert sales["top_revenue_products"] == [
+        {
+            "StockCode": "85048",
+            "Description": None,
+            "Revenue": 20.0,
+        }
+    ]
+def test_upload_non_product_records(client):
+    content = (
+        "Invoice,StockCode,Description,Quantity,"
+        "InvoiceDate,Price,Customer ID,Country\n"
+        "001,85048,Kalem,2,2009-12-01,10,"
+        "101,United Kingdom\n"
+        "001,POST,Postage,1,2009-12-01,5,"
+        "101,United Kingdom\n"
+    ).encode("utf-8")
+
+    response = client.post(
+        "/analysis/upload",
+        files={
+            "file": (
+                "non_product_records.csv",
+                content,
+                "text/csv",
+            )
+        },
+    )
+
+    assert response.status_code == 200
+
+    sales = response.json()["sales_metrics"]
+
+    assert sales["total_revenue"] == pytest.approx(25)
+    assert sales["total_orders"] == 1
+
+    assert sales["top_selling_products"] == [
+        {
+            "StockCode": "85048",
+            "Description": "Kalem",
+            "Quantity": 2,
+        }
+    ]
+
+    assert sales["top_revenue_products"] == [
+        {
+            "StockCode": "85048",
+            "Description": "Kalem",
+            "Revenue": 20.0,
+        }
+    ]
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        pytest.param(
+            "Order ID,SKU,Product Name,Qty,"
+            "Order Date,Unit Price,Customer Code,Country Name",
+            id="english-aliases",
+        ),
+        pytest.param(
+            "Fatura No,Ürün Kodu,Ürün Adı,Adet,"
+            "Fatura Tarihi,Birim Fiyat,Müşteri No,Ülke",
+            id="turkish-aliases",
+        ),
+    ],
+)
+@pytest.mark.parametrize("extension", ["csv", "xlsx"])
+def test_upload_alternative_column_names(
+    client,
+    headers,
+    extension,
+):
+    csv_content = (
+        f"{headers}\n"
+        "0001,00042,Kalem,2,2009-12-01,10,"
+        "00007,United Kingdom\n"
+        "1,42,Defter,1,2009-12-02,5,"
+        "7,France\n"
+    ).encode("utf-8")
+
+    if extension == "xlsx":
+        columns = headers.split(",")
+
+        df = pd.read_csv(
+            BytesIO(csv_content),
+            dtype={
+                columns[0]: str,
+                columns[1]: str,
+                columns[6]: str,
+            },
+        )
+
+        buffer = BytesIO()
+
+        df.to_excel(
+            buffer,
+            index=False,
+            engine="openpyxl",
+        )
+
+        content = buffer.getvalue()
+
+    else:
+        content = csv_content
+
+    response = client.post(
+        "/analysis/upload",
+        files={
+            "file": (
+                f"alternative_schema.{extension}",
+                content,
+                "application/octet-stream",
+            )
+        },
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    assert result["metadata"]["sample_size"] == 2
+    assert result["cleaning_metrics"]["cleaned_rows"] == 2
+
+    sales = result["sales_metrics"]
+
+    assert sales["total_revenue"] == pytest.approx(25)
+    assert sales["total_orders"] == 2
+    assert sales["total_customers"] == 2
+    assert sales["total_units_sold"] == 3
+
+    assert {
+        item["StockCode"]
+        for item in sales["top_selling_products"]
+    } == {"00042", "42"}
+
+    assert {
+        item["Customer ID"]
+        for item in sales["top_revenue_customers"]
+    } == {"00007", "7"}
+
+def test_upload_conflicting_column_aliases(client):
+    content = (
+        "Invoice,Order ID,StockCode,Description,"
+        "Quantity,InvoiceDate,Price,Customer ID,Country\n"
+        "001,002,85048,Kalem,1,2009-12-01,"
+        "10,101,United Kingdom\n"
+    ).encode("utf-8")
+
+    response = client.post(
+        "/analysis/upload",
+        files={
+            "file": (
+                "conflicting_columns.csv",
+                content,
+                "text/csv",
+            )
+        },
+    )
+
+    assert response.status_code == 422
+
+    assert (
+        response.json()["detail"]
+        == "Invalid or unreadable dataset."
+    )
