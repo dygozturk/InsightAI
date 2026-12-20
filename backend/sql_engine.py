@@ -1,6 +1,10 @@
 import duckdb
 import pandas as pd
 
+from backend.analytics import (
+    filter_product_records,
+    get_product_descriptions,
+)
 
 PREDEFINED_QUERIES = {
     "row_count": """
@@ -31,6 +35,21 @@ PREDEFINED_QUERIES = {
             ) AS total_units_sold
         FROM sales
     """,
+    "product_totals": """
+        SELECT
+            StockCode,
+            COALESCE(SUM(Quantity), 0) AS Quantity,
+            COALESCE(
+                SUM(
+                    CAST(Quantity AS DOUBLE)
+                    * CAST(Price AS DOUBLE)
+                ),
+                0.0
+            ) AS Revenue
+        FROM sales
+        GROUP BY StockCode
+        ORDER BY StockCode ASC
+    """,
 }
 
 
@@ -38,8 +57,13 @@ REQUIRED_COLUMNS = {
     "row_count": (),
     "country_row_counts": ("Country",),
     "sales_totals": ("Invoice", "Quantity", "Price"),
+    "product_totals": (
+        "StockCode",
+        "Description",
+        "Quantity",
+        "Price",
+    ),
 }
-
 
 def execute_predefined_query(
     dataframe: pd.DataFrame,
@@ -108,4 +132,83 @@ def calculate_sql_sales_metrics(
         "total_units_sold": total_units_sold,
         "average_order_value": average_order_value,
         "average_items_per_order": average_items_per_order,
+    }
+
+def calculate_sql_product_rankings(
+    dataframe: pd.DataFrame,
+    top_n: int = 10,
+) -> dict[str, pd.DataFrame]:
+    """Calculate product rankings using DuckDB."""
+
+    if not isinstance(dataframe, pd.DataFrame):
+        raise TypeError("Input must be a pandas DataFrame.")
+
+    for column in REQUIRED_COLUMNS["product_totals"]:
+        if column not in dataframe.columns:
+            raise ValueError(
+                f"Missing required column: {column}"
+            )
+
+    if (
+        not isinstance(top_n, int)
+        or isinstance(top_n, bool)
+        or top_n <= 0
+    ):
+        raise ValueError("top_n must be greater than 0")
+
+    product_df = filter_product_records(dataframe)
+
+    product_descriptions = get_product_descriptions(
+        product_df
+    )
+
+    product_metrics = execute_predefined_query(
+        product_df,
+        "product_totals",
+    )
+
+    if pd.api.types.is_integer_dtype(
+        product_df["Quantity"]
+    ):
+        product_metrics["Quantity"] = (
+            product_metrics["Quantity"].astype("int64")
+        )
+
+    top_selling = (
+        product_metrics[["StockCode", "Quantity"]]
+        .sort_values("Quantity", ascending=False)
+        .head(top_n)
+        .reset_index(drop=True)
+    )
+
+    top_revenue = (
+        product_metrics[["StockCode", "Revenue"]]
+        .sort_values("Revenue", ascending=False)
+        .head(top_n)
+        .reset_index(drop=True)
+    )
+
+    top_revenue["Revenue"] = (
+        top_revenue["Revenue"].round(2)
+    )
+
+    top_selling = top_selling.merge(
+        product_descriptions,
+        on="StockCode",
+        how="left",
+    )
+
+    top_revenue = top_revenue.merge(
+        product_descriptions,
+        on="StockCode",
+        how="left",
+    )
+
+    return {
+        "top_selling_products": top_selling[
+            ["StockCode", "Description", "Quantity"]
+        ],
+        "top_revenue_products": top_revenue[
+            ["StockCode", "Description", "Revenue"]
+        ],
     }

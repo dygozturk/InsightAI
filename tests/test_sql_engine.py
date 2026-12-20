@@ -1,11 +1,15 @@
 import pandas as pd
 import pytest
 
-from backend.analytics import calculate_sales_metrics
+from backend.analytics import (
+    calculate_sales_metrics,
+    calculate_product_rankings,
+)
 
 from backend.sql_engine import (
     execute_predefined_query,
     calculate_sql_sales_metrics,
+    calculate_sql_product_rankings,
 )
 
 from backend.analysis_service import analyze_dataframe_detailed
@@ -279,4 +283,221 @@ def test_sql_analysis_service_parity():
     for metric, value in sql_result.items():
         assert value == pytest.approx(
             pandas_metrics[metric]
+        )
+
+@pytest.mark.parametrize("top_n", [1, 10])
+def test_sql_product_rankings_parity(top_n):
+    df = pd.DataFrame({
+        "StockCode": ["85048", "22041", "85048"],
+        "Description": ["Kalem", "Defter", "Kalem"],
+        "Quantity": [2, 1, 4],
+        "Price": [3.50, 5.00, 3.50],
+    })
+
+    expected = calculate_product_rankings(
+        df,
+        top_n=top_n,
+    )
+
+    actual = calculate_sql_product_rankings(
+        df,
+        top_n=top_n,
+    )
+
+    for key in expected:
+        pd.testing.assert_frame_equal(
+            actual[key],
+            expected[key],
+            check_dtype=False,
+        )
+
+
+def test_sql_product_rankings_description_parity():
+    df = pd.DataFrame({
+        "StockCode": ["85048", "85048", "22041", None, ""],
+        "Description": [
+            "",
+            " Kalem ",
+            "Defter",
+            "Unknown",
+            "Empty",
+        ],
+        "Quantity": [2, 4, 1, 100, 100],
+        "Price": [3.50, 3.50, 5.00, 10.00, 10.00],
+    })
+
+    expected = calculate_product_rankings(df)
+    actual = calculate_sql_product_rankings(df)
+
+    for key in expected:
+        pd.testing.assert_frame_equal(
+            actual[key],
+            expected[key],
+            check_dtype=False,
+        )
+
+def test_sql_product_rankings_invalid_dataframe():
+    with pytest.raises(
+        TypeError,
+        match="Input must be a pandas DataFrame",
+    ):
+        calculate_sql_product_rankings([])
+
+
+@pytest.mark.parametrize(
+    "missing_column",
+    ["StockCode", "Description", "Quantity", "Price"],
+)
+def test_sql_product_rankings_missing_column(missing_column):
+    df = pd.DataFrame({
+        "StockCode": ["85048"],
+        "Description": ["Kalem"],
+        "Quantity": [2],
+        "Price": [3.50],
+    })
+
+    df = df.drop(columns=[missing_column])
+
+    with pytest.raises(
+        ValueError,
+        match=f"Missing required column: {missing_column}",
+    ):
+        calculate_sql_product_rankings(df)
+
+
+@pytest.mark.parametrize("top_n", [0, -1, True, 1.5])
+def test_sql_product_rankings_invalid_top_n(top_n):
+    df = pd.DataFrame({
+        "StockCode": ["85048"],
+        "Description": ["Kalem"],
+        "Quantity": [2],
+        "Price": [3.50],
+    })
+
+    with pytest.raises(
+        ValueError,
+        match="top_n must be greater than 0",
+    ):
+        calculate_sql_product_rankings(
+            df,
+            top_n=top_n,
+        )
+
+
+def test_sql_product_rankings_fractional_quantity():
+    df = pd.DataFrame({
+        "StockCode": ["85048", "85048", "22041"],
+        "Description": ["Kalem", "Kalem", "Defter"],
+        "Quantity": [1.5, 2.5, 1.0],
+        "Price": [3.50, 3.50, 5.00],
+    })
+
+    expected = calculate_product_rankings(df)
+    actual = calculate_sql_product_rankings(df)
+
+    for key in expected:
+        pd.testing.assert_frame_equal(
+            actual[key],
+            expected[key],
+            check_dtype=False,
+        )
+
+
+def test_sql_product_rankings_all_filtered():
+    df = pd.DataFrame({
+        "StockCode": [None, "", "   "],
+        "Description": ["Unknown", "Empty", "Blank"],
+        "Quantity": [1, 2, 3],
+        "Price": [5.0, 10.0, 15.0],
+    })
+
+    result = calculate_sql_product_rankings(df)
+
+    assert result["top_selling_products"].empty
+    assert result["top_revenue_products"].empty
+
+
+def test_sql_product_rankings_preserves_dataframe():
+    df = pd.DataFrame({
+        "StockCode": ["85048", "22041"],
+        "Description": ["Kalem", "Defter"],
+        "Quantity": [2, 3],
+        "Price": [3.50, 5.00],
+    })
+
+    original = df.copy(deep=True)
+
+    calculate_sql_product_rankings(df)
+
+    pd.testing.assert_frame_equal(df, original)
+
+def test_sql_product_rankings_preserves_identifiers():
+    df = pd.DataFrame({
+        "StockCode": ["001", "1"],
+        "Description": ["Product A", "Product B"],
+        "Quantity": [3, 2],
+        "Price": [5.0, 10.0],
+    })
+
+    result = calculate_sql_product_rankings(df)
+
+    assert result["top_selling_products"][
+        "StockCode"
+    ].tolist() == ["001", "1"]
+
+
+def test_sql_product_rankings_tie_parity():
+    df = pd.DataFrame({
+        "StockCode": ["85048", "22041", "12345"],
+        "Description": ["Kalem", "Defter", "Silgi"],
+        "Quantity": [2, 2, 2],
+        "Price": [5.0, 5.0, 5.0],
+    })
+
+    expected = calculate_product_rankings(df, top_n=2)
+    actual = calculate_sql_product_rankings(df, top_n=2)
+
+    for key in expected:
+        pd.testing.assert_frame_equal(
+            actual[key],
+            expected[key],
+            check_dtype=False,
+        )
+
+
+def test_sql_product_rankings_analysis_service_parity():
+    df = pd.DataFrame({
+        "Invoice": ["001", "001", "002"],
+        "StockCode": ["85048", "22041", "85048"],
+        "Description": ["Kalem", "Defter", "Kalem"],
+        "Quantity": [2, 1, 4],
+        "InvoiceDate": [
+            "2009-12-01",
+            "2009-12-01",
+            "2009-12-02",
+        ],
+        "Price": [3.50, 5.00, 3.50],
+        "Customer ID": ["101", "101", "102"],
+        "Country": [
+            "United Kingdom",
+            "United Kingdom",
+            "France",
+        ],
+    })
+
+    analysis = analyze_dataframe_detailed(df)
+
+    actual = calculate_sql_product_rankings(
+        analysis.cleaned_df
+    )
+
+    expected = calculate_product_rankings(
+        analysis.cleaned_df
+    )
+
+    for key in expected:
+        pd.testing.assert_frame_equal(
+            actual[key],
+            expected[key],
+            check_dtype=False,
         )
