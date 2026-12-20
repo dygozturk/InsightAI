@@ -9,6 +9,8 @@ from backend.api.errors import (
     internal_server_exception_handler,
 )
 
+from backend.api.middleware import RequestSizeMiddleware
+
 from backend.api.routers.system import (
     router as system_router,
 )
@@ -45,6 +47,8 @@ app.add_exception_handler(
     Exception,
     internal_server_exception_handler,
 )
+
+app.add_middleware(RequestSizeMiddleware)
 
 app.include_router(system_router)
 app.include_router(analysis_router)
