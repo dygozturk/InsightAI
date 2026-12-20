@@ -10,7 +10,11 @@ from fastapi import (
 )
 
 from backend.analysis_service import analyze_file
-from backend.api.schemas import AnalysisResponse
+
+from backend.api.schemas import (
+    AnalysisResponse,
+    ErrorResponse,
+)
 
 from backend.data_loader import (
     MAX_FILE_SIZE_BYTES,
@@ -30,7 +34,27 @@ CHUNK_SIZE = 1024 * 1024
     "/upload",
     response_model=AnalysisResponse,
     response_model_by_alias=True,
+    responses={
+        400: {
+            "model": ErrorResponse,
+            "description": "Invalid filename or empty file.",
+        },
+        413: {
+            "model": ErrorResponse,
+            "description": "File size exceeds limit.",
+        },
+        415: {
+            "model": ErrorResponse,
+            "description": "Unsupported file format.",
+        },
+        422: {
+            "model": ErrorResponse,
+            "description": "Invalid request or dataset.",
+        },
+    },
 )
+
+
 def upload_analysis(
     file: Annotated[
         UploadFile,

@@ -211,3 +211,11 @@ class AnalysisResponse(BaseModel):
     quality_metrics: QualityMetrics
     cleaning_metrics: CleaningMetrics
     sales_metrics: SalesMetrics
+
+class ErrorResponse(BaseModel):
+    """Standart API hata yanit modeli."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=1)
+    detail: str = Field(min_length=1)
