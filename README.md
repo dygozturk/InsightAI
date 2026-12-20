@@ -3,8 +3,9 @@
 ![Python](https://img.shields.io/badge/Python-3.12.1-3776AB?logo=python&logoColor=white)
 ![Pandas](https://img.shields.io/badge/Pandas-3.1.0-150458?logo=pandas&logoColor=white)
 ![NumPy](https://img.shields.io/badge/NumPy-Data%20Processing-013243?logo=numpy&logoColor=white)
-![Pytest](https://img.shields.io/badge/Tests-1055%20Passed-success?logo=pytest)
-![Coverage](https://img.shields.io/badge/Coverage-100%25-success)
+![FastAPI](https://img.shields.io/badge/FastAPI-REST%20API-009688?logo=fastapi)
+![Pytest](https://img.shields.io/badge/Tests-1368%20Passed-success?logo=pytest)
+![Statement Coverage](https://img.shields.io/badge/Statement%20Coverage-100%25-success)
 ![Analytics](https://img.shields.io/badge/Analytics-27%20Metrics-blue)
 ![Status](https://img.shields.io/badge/Status-In%20Development-orange)
 
@@ -14,7 +15,7 @@ InsightAI is an intelligent data analysis platform designed to transform raw dat
 
 The long-term goal is to enable users to explore datasets, monitor business performance, and understand analytical results through natural-language questions without requiring advanced programming or data analysis knowledge.
 
-The project currently focuses on building a reliable analytics foundation through modular software architecture, automated data quality assessment, data cleaning, business KPI calculation, structured reporting, performance optimization, and comprehensive automated testing.
+The project currently provides a reliable retail analytics foundation and a working local REST API. Its modular architecture integrates automated data quality assessment, data cleaning, business KPI calculation, structured reporting, performance optimization, typed API responses, standardized error handling, request-size protection, and comprehensive automated testing.
 
 Future development will integrate natural-language processing, large language models (LLMs), SQL-based analytics, and interactive dashboards.
 
@@ -22,8 +23,12 @@ Future development will integrate natural-language processing, large language mo
 
 ## Project Highlights
 
-- 1,055 passing automated tests
-- 100% statement and branch coverage across all 10 current backend modules
+- 1,368 passing automated tests
+- 100% measured backend statement coverage (1,204 statements, zero missing)
+- Historical data-layer milestone: 100% measured statement and branch coverage across 10 modules
+- Working FastAPI application with health checks, multipart CSV/XLSX uploads, and structured analytical responses
+- Pydantic response schemas, standardized JSON errors, and interactive OpenAPI documentation
+- Upload-request size guard implemented as pure ASGI middleware
 - Automatic retail schema mapping with English and Turkish column aliases
 - Identifier preservation during CSV and Excel loading
 - 27 structured analytical output fields
@@ -42,7 +47,7 @@ Future development will integrate natural-language processing, large language mo
 
 ## Current Project Status
 
-The core data processing and retail analytics engine is currently operational.
+The core data processing and retail analytics engine is operational through Python, the CLI, and the local REST API. SQL integration is the next major development area.
 
 | Component | Status |
 |---|---|
@@ -59,8 +64,9 @@ The core data processing and retail analytics engine is currently operational.
 | Time-series analytics | Implemented |
 | Growth reliability assessment | Implemented |
 | JSON report generation | Implemented |
-| Automated testing | 1,055 passing tests |
-| Statement and branch coverage | 100% (10 backend modules) |
+| Automated testing | 1,368 passing tests |
+| Backend statement coverage | 100% (1,204 measured statements; none missing) |
+| Data-layer branch coverage | 100% at the December 16 historical milestone; current API branch coverage not yet reported |
 | Retail schema mapping | Implemented and validated |
 | Alias-aware identifier loading | Implemented and validated |
 | Full first-worksheet validation | Completed |
@@ -68,12 +74,17 @@ The core data processing and retail analytics engine is currently operational.
 | Analysis Service | Implemented and validated |
 | CLI service integration | Implemented and validated |
 | Data layer final validation | Completed for current retail scope |
-| REST API | Planned |
+| REST API | Implemented locally; API and SQL phase in progress |
+| File upload and analysis endpoint | Implemented and tested |
+| Pydantic response schemas | Implemented and tested |
+| Standardized API error handling | Implemented and tested |
+| API request-size protection | Implemented and tested |
+| OpenAPI and Swagger documentation | Available locally |
 | SQL analytics engine | Planned |
 | Interactive dashboard | Planned |
 | AI-powered analytical explanations | Planned |
 
-**Last updated:** December 16, 2026
+**Last updated:** December 21, 2026 (latest verified test run: December 20, 2026)
 
 ---
 
@@ -189,7 +200,21 @@ Transactions are classified into three categories:
 - Function-level performance profiling
 - Before-and-after performance comparison
 
-### 9. Software Quality
+### 9. REST API and Request Protection
+
+- FastAPI application with separate system and analysis routers
+- Health endpoint for local service verification
+- Multipart CSV and XLSX file uploads
+- Reuse of the central Analysis Service rather than duplicating analytical logic
+- Typed Pydantic response schemas and generated OpenAPI documentation
+- Consistent JSON error responses and documented HTTP status codes
+- Temporary upload file cleanup, including tested failure paths
+- Endpoint-scoped ASGI middleware that checks declared and actual request sizes
+- Bounded in-memory spooling with temporary-file rollover for larger request bodies
+- Replayed request-body chunks preserve data integrity for downstream processing
+- Automated API, schema, error-handling, and request-limit regression tests
+
+### 10. Software Quality
 
 - Modular and reusable functions
 - Type hints and function documentation
@@ -214,6 +239,9 @@ The current system follows a modular data processing architecture.
 ```mermaid
 flowchart TD
     A[CSV or Excel Dataset] --> B[Alias-aware Data Loader]
+    U[HTTP multipart upload] --> R[ASGI Request Size Middleware]
+    R --> V[FastAPI Analysis Router]
+    V --> B
     B --> C[Central Analysis Service]
     D[DataFrame Input] --> C
     C --> M[Retail Schema Mapping]
@@ -225,11 +253,15 @@ flowchart TD
     I --> J[Structured Report and AnalysisResult]
     J --> K[JSON-Compatible Service Output]
     J --> L[CLI Console and JSON Report File]
+    K --> P[Pydantic Response Validation]
+    P --> Q[HTTP JSON Response]
+    R -. Rejected request .-> X[Standardized JSON Error]
+    V -. Validation or analysis failure .-> X
 ```
 
 The modular design separates data loading, validation, preprocessing, analytical calculations, and reporting responsibilities.
 
-This structure supports maintainability, testability, performance optimization, and future integration with API and AI components.
+This structure supports maintainability, testability, performance optimization, the current REST API integration, and future SQL, dashboard, and AI components.
 
 ### Optimized Analytics Architecture
 
@@ -265,7 +297,7 @@ The optimized architecture reduces repeated DataFrame operations and redundant a
 
 ## Central Analysis Service
 
-`backend/analysis_service.py` coordinates validation, classification, quality assessment, cleaning, analytics, and report construction. The CLI reuses the centralized workflow rather than independently repeating analytical operations.
+`backend/analysis_service.py` coordinates validation, classification, quality assessment, cleaning, analytics, and report construction. Both the CLI and the REST API reuse the centralized workflow rather than independently repeating analytical operations.
 
 | Interface | Purpose |
 |---|---|
@@ -274,7 +306,7 @@ The optimized architecture reduces repeated DataFrame operations and redundant a
 | `analyze_dataframe_detailed()` | Return detailed intermediate results and timing information |
 | `AnalysisResult` | Internal dataclass containing DataFrames, report and execution durations |
 
-The service does not print console output or create physical report files. The CLI remains responsible for presentation and report persistence. Transaction classification is reused by the cleaning pipeline.
+The service does not print console output or create physical report files. The CLI remains responsible for console presentation and report persistence, while the API returns structured JSON. Transaction classification is reused by the cleaning pipeline.
 
 ### Programmatic Usage
 
@@ -347,6 +379,132 @@ These are individual local observations, not controlled benchmarks. Service time
 
 ---
 
+## REST API
+
+InsightAI exposes local HTTP interfaces through `backend.api.main:app`. The API uses the existing Analysis Service, which keeps HTTP handling separate from business calculations.
+
+### Run the API
+
+From the repository root with the virtual environment activated and dependencies installed:
+
+```bash
+python -m uvicorn backend.api.main:app --reload
+```
+
+The development server is available locally at `http://127.0.0.1:8000`. The reload flag is for development, not production deployment.
+
+| HTTP method | Route | Purpose |
+|---|---|---|
+| GET | `/health` | Check service availability |
+| POST | `/analysis/upload` | Upload a CSV or XLSX dataset and return an analytical JSON report |
+| GET | `/docs` | Interactive Swagger UI |
+| GET | `/openapi.json` | Machine-readable API specification |
+
+### Health Check
+
+```powershell
+curl.exe http://127.0.0.1:8000/health
+```
+
+Verified response (HTTP 200):
+
+```json
+{
+  "status": "healthy",
+  "service": "InsightAI API"
+}
+```
+
+### Upload and Analyze a Dataset
+
+Open `http://127.0.0.1:8000/docs` in a browser, expand **POST /analysis/upload**, select **Try it out**, choose a CSV or XLSX file, and select **Execute**.
+
+For a reproducible small example, save the following UTF-8 content as `sample.csv` in the repository root:
+
+```csv
+Invoice,StockCode,Description,Quantity,InvoiceDate,Price,Customer ID,Country
+001,85048,Kalem,2,2009-12-01,3.50,101,United Kingdom
+001,22041,Defter,1,2009-12-01,5.00,101,United Kingdom
+002,85048,Kalem,4,2009-12-02,3.50,102,France
+```
+
+Windows PowerShell:
+
+```powershell
+curl.exe -X POST "http://127.0.0.1:8000/analysis/upload" -F "file=@sample.csv;type=text/csv"
+```
+
+Linux or macOS:
+
+```bash
+curl -X POST "http://127.0.0.1:8000/analysis/upload" -F "file=@sample.csv;type=text/csv"
+```
+
+The request uses `multipart/form-data` and the required binary field is named `file`. The result includes these four top-level report sections:
+
+| Section | Contents |
+|---|---|
+| `metadata` | Source, generation timestamp, report type, sample size |
+| `quality_metrics` | Dataset dimensions, missing values, duplicates, invalid quantities and prices |
+| `cleaning_metrics` | Raw and cleaned row counts, removed rows and retention rate |
+| `sales_metrics` | Sales, customer, product and time-series analytics, including reliability indicators |
+
+The three-row sample was successfully analyzed through Swagger UI on December 17, 2026. Selected values from its verified response are:
+
+| Metric | Result |
+|---|---:|
+| Raw rows | 3 |
+| Cleaned rows | 3 |
+| Total revenue | 26 |
+| Total orders | 2 |
+| Total units sold | 7 |
+| Total customers | 2 |
+| Average order value | 13 |
+| Retention rate | 100% |
+
+The full response contains additional metrics. The example demonstrates analytical correctness for a small known dataset; it is not a scalability benchmark.
+
+### Response Validation and Error Handling
+
+Pydantic schemas document and validate the API response structure. Shared error handling provides JSON with a machine-readable `code` and a human-readable `detail`.
+
+| HTTP status | Meaning for this API |
+|---|---|
+| 200 | Successful health check or analysis |
+| 400 | Invalid filename, empty upload, or invalid request length declaration |
+| 404 | Unknown endpoint |
+| 405 | HTTP method not allowed |
+| 413 | Upload or request exceeds its configured size limit |
+| 415 | Unsupported file format |
+| 422 | Invalid request or dataset |
+| 500 | Internal server error |
+
+The following response was manually verified by uploading a `.txt` file on December 20, 2026 (HTTP 415):
+
+```json
+{
+  "code": "unsupported_media_type",
+  "detail": "Unsupported file format."
+}
+```
+
+The HTTP status and error schema are exposed in OpenAPI for the documented upload error cases. Unexpected server errors are handled separately from invalid client input.
+
+### ASGI Request-Size Protection
+
+`backend/api/middleware.py` implements `RequestSizeMiddleware`, registered using `app.add_middleware(RequestSizeMiddleware)`. It applies to HTTP POST requests targeting `/analysis/upload`.
+
+- The request limit is derived from `MAX_FILE_SIZE_BYTES` plus 1 MiB of multipart overhead. This is a total request-body limit, distinct from the file-level validation limit.
+- An invalid or negative Content-Length is rejected with HTTP 400; a declared size over the request limit is rejected with HTTP 413.
+- The actual incoming body is counted as it arrives, including requests with no Content-Length or an understated length.
+- A `SpooledTemporaryFile` keeps smaller bodies in memory and rolls larger bodies to temporary storage; it is closed when the request processing scope exits.
+- Accepted request bodies are replayed in chunks to the downstream application. A client disconnect during buffering stops processing.
+- Other routes and HTTP methods bypass this endpoint-specific guard.
+
+The implementation is designed to reduce exposure to oversized upload requests. It is not a replacement for authentication, rate limiting, reverse-proxy limits, server timeouts, or capacity testing. Overall memory and temporary-storage usage also depend on concurrent requests.
+
+---
+
 ## Retail Schema Mapping
 
 `backend/schema_mapping.py` maps supported alternative column names to the canonical retail schema. Mapping is case-insensitive and normalizes whitespace. Unknown columns are preserved, and ambiguous mappings to the same canonical column are rejected rather than silently overwritten.
@@ -394,6 +552,12 @@ The full run retained 504,730 of 525,461 records. These checks compare reports a
 | Pandas 3.1.0 | Data manipulation and analytics |
 | NumPy | Numerical operations and transaction classification |
 | OpenPyXL | Excel file processing |
+| FastAPI | REST endpoints, routing and OpenAPI generation |
+| Starlette / ASGI | Request middleware and HTTP handling |
+| Uvicorn | Local ASGI development server |
+| Pydantic | Typed API response and error schemas |
+| python-multipart | Multipart file upload parsing |
+| httpx2 / TestClient | HTTP API integration testing |
 | Pytest 9.2.0 | Automated software testing |
 | pytest-cov 7.1.0 | Pytest coverage integration |
 | coverage.py 7.18.0 | Statement and branch coverage measurement and HTML reporting |
@@ -409,11 +573,11 @@ The full run retained 504,730 of 525,461 records. These checks compare reports a
 
 | Technology | Planned Purpose |
 |---|---|
-| FastAPI | REST API development |
 | DuckDB | SQL-based analytical queries |
 | Plotly | Interactive data visualization |
 | Large Language Models | Natural-language analytical explanations |
-| Web frontend | User-facing analytical dashboard |
+| Streamlit or another web frontend (to be decided) | User-facing analytical dashboard |
+| Docker and GitHub Actions | Containerization and continuous integration |
 
 ---
 
@@ -423,6 +587,16 @@ The full run retained 504,730 of 525,461 records. These checks compare reports a
 InsightAI/
 │
 ├── backend/
+│   ├── api/
+│   │   ├── __init__.py
+│   │   ├── main.py
+│   │   ├── schemas.py
+│   │   ├── errors.py
+│   │   ├── middleware.py
+│   │   └── routers/
+│   │       ├── __init__.py
+│   │       ├── system.py
+│   │       └── analysis.py
 │   ├── data_loader.py
 │   ├── schema_mapping.py
 │   ├── data_validation.py
@@ -454,7 +628,13 @@ InsightAI/
 │   ├── test_data_validation.py
 │   ├── test_data_cleaning.py
 │   ├── test_data_pipeline.py
-│   └── test_report_generator.py
+│   ├── test_report_generator.py
+│   ├── test_api.py
+│   ├── test_api_schemas.py
+│   ├── test_api_upload.py
+│   ├── test_api_analysis_schemas.py
+│   ├── test_api_errors.py
+│   └── test_api_request_limits.py
 │
 ├── htmlcov/  # Generated locally
 ├── .coverage  # Generated locally
@@ -481,6 +661,12 @@ The raw dataset, generated reports, profiling files, `.coverage` and `htmlcov/` 
 | `data_pipeline.py` | Cleaning pipeline orchestration and summaries |
 | `analytics.py` | Sales, customer, product, and time-series analytics |
 | `report_generator.py` | Structured JSON report generation |
+| `api/main.py` | FastAPI application, router and middleware registration, error-handler setup |
+| `api/schemas.py` | API response and error models |
+| `api/errors.py` | Centralized API error handling |
+| `api/middleware.py` | Endpoint-specific request-size checks and body replay |
+| `api/routers/system.py` | Health check endpoint |
+| `api/routers/analysis.py` | File upload, analysis orchestration and HTTP response handling |
 
 ---
 
@@ -947,7 +1133,7 @@ Profiling files are generated locally and are not intended to be committed to th
 
 ## JSON Report Example
 
-InsightAI generates structured reports suitable for future API, dashboard, and AI integrations.
+InsightAI generates structured reports consumed by the CLI and REST API and designed for future dashboard and AI integrations.
 
 The report contains four main sections:
 
@@ -1043,7 +1229,7 @@ reports/data_quality_report_full.json
 
 Automated testing is a core part of the development process.
 
-The project currently has **1,055 passing automated tests** and **100% statement and branch coverage** for the measured backend modules.
+The latest verified run on December 20, 2026 reports **1,368 passing automated tests** and **100% measured backend statement coverage** (1,204 measured statements, zero missing). The earlier 100% statement and branch coverage result applies to the historical data-layer-only milestone; branch coverage has not been re-measured for the expanded API backend in the latest reported run.
 
 ### Testing Progress
 
@@ -1060,6 +1246,10 @@ The project currently has **1,055 passing automated tests** and **100% statement
 | December 16, 2026 — Loader and service checks | 1,019 |
 | December 16, 2026 — CLI schema integration | 1,031 |
 | December 16, 2026 — Data layer coverage validation | 1,055 |
+| December 17, 2026 — FastAPI, file upload and response schemas | 1,118 |
+| December 18, 2026 — Expanded API schema and integration tests | 1,325 |
+| December 20, 2026 — Standardized API errors and OpenAPI responses | 1,355 |
+| December 20, 2026 — ASGI request-size middleware and regression tests | 1,368 |
 
 ### Testing Coverage Areas
 
@@ -1109,6 +1299,14 @@ The project currently has **1,055 passing automated tests** and **100% statement
 - Sample and full first-worksheet report parity
 - Additional uncovered statement and branch scenarios
 - CLI entry-point execution modes
+- Health endpoint, HTTP status codes and OpenAPI schema
+- Multipart CSV/XLSX upload integration and temporary-file cleanup
+- Typed API analysis response schema validation
+- Standardized error responses and documented error statuses
+- Request-size boundary values and malformed or negative Content-Length
+- Oversized requests with missing or understated Content-Length
+- Request-body replay, temporary-file spooling and client disconnect handling
+- Middleware isolation for non-target paths and methods
 
 Parameterized tests are used to validate multiple input scenarios while minimizing duplicated test code.
 
@@ -1118,7 +1316,7 @@ Strict JSON serialization is tested using:
 json.dumps(summary, allow_nan=False)
 ```
 
-This helps identify invalid non-finite numerical values before future API integration.
+This helps identify invalid non-finite numerical values before serialization and API response generation.
 
 ### Historical Service and CLI Milestone (859 Tests)
 
@@ -1135,15 +1333,50 @@ Passing tests do not imply 100% code coverage.
 
 The schema integration milestone added 172 passing tests to the earlier 859-test baseline.
 
-### Latest Verified Test Result
+### Latest Verified Test Result — December 20, 2026
 
-The final coverage validation added 24 tests without changing production code.
+```bash
+python -m pytest tests/ -q --cov=backend --cov-report=term-missing
+```
+
+```text
+TOTAL    1204    0    100%
+1368 passed in 137.82s (0:02:17)
+```
+
+| Milestone | Passing tests | Tests added since prior milestone |
+|---|---:|---:|
+| Data layer (v0.1.0 baseline) | 1,055 | — |
+| FastAPI integration and response schemas | 1,118 | 63 |
+| Expanded API schema and integration tests | 1,325 | 207 |
+| Standardized error handling | 1,355 | 30 |
+| Request-size middleware | 1,368 | 13 |
+| **New tests since data-layer baseline** | — | **313** |
+
+### Current Backend Statement Coverage
+
+| Scope / module | Statements | Missing | Coverage |
+|---|---:|---:|---:|
+| Existing data and analytics modules (10 modules) | 945 | 0 | 100% |
+| `api/__init__.py` | 0 | 0 | 100% |
+| `api/errors.py` | 26 | 0 | 100% |
+| `api/main.py` | 15 | 0 | 100% |
+| `api/middleware.py` | 62 | 0 | 100% |
+| `api/routers/__init__.py` | 0 | 0 | 100% |
+| `api/routers/analysis.py` | 36 | 0 | 100% |
+| `api/routers/system.py` | 6 | 0 | 100% |
+| `api/schemas.py` | 114 | 0 | 100% |
+| **Total** | **1,204** | **0** | **100%** |
+
+Measured locally on Windows using Python 3.12.1. All 13 request-limit tests passed, as did the full regression suite. The coverage badge is a static snapshot of this measured statement coverage, not a live CI result.
+
+### Historical Data Layer Coverage Validation — December 16, 2026
+
+The final data-layer coverage validation added 24 tests without changing production code.
 
 ```text
 1055 passed in 60.39s (0:01:00)
 ```
-
-### Data Layer Coverage Validation
 
 | Measurement | Initial | Final |
 |---|---:|---:|
@@ -1169,9 +1402,9 @@ The final coverage validation added 24 tests without changing production code.
 | `schema_mapping.py` | 34 | 16 | 100% |
 | **Total** | **945** | **286** | **100%** |
 
-Verified locally on December 16, 2026, using Python 3.12.1 on Windows, pytest-cov 7.1.0 and coverage.py 7.18.0. The HTML report confirms zero missing or excluded statements and zero partial branches. Coverage badges are static snapshots of this verified run, not live CI results.
+Verified locally on December 16, 2026, using Python 3.12.1 on Windows, pytest-cov 7.1.0 and coverage.py 7.18.0. The HTML report confirms zero missing or excluded statements and zero partial branches. This historical run covered the data layer before API development; it does not establish branch coverage for the current API code.
 
-Full measured coverage does not guarantee defect-free software, exhaustive input testing, or production readiness. The result applies only to the current backend scope, not planned API, SQL, dashboard or AI components.
+Full measured coverage does not guarantee defect-free software, exhaustive input testing, or production readiness. The latest statement coverage applies only to the measured Python backend, including the current API. It does not measure the planned SQL engine, dashboard, or AI components.
 
 ### Additional Quality Checks
 
@@ -1279,7 +1512,15 @@ The program performs:
 11. JSON report generation
 12. Performance reporting
 
-### 7. Run Automated Tests
+### 7. Run the Local API
+
+```bash
+python -m uvicorn backend.api.main:app --reload
+```
+
+Visit `http://127.0.0.1:8000/docs` to test the health and file-upload endpoints. See [REST API](#rest-api) for upload instructions and response examples.
+
+### 8. Run Automated Tests
 
 Run all tests:
 
@@ -1317,9 +1558,23 @@ python -m pytest tests/test_schema_mapping.py tests/test_data_loader.py tests/te
 
 ---
 
-### 8. Measure Test Coverage
+Run API tests independently:
 
-Run the complete suite with statement and branch coverage:
+```bash
+python -m pytest tests/test_api.py tests/test_api_schemas.py tests/test_api_upload.py tests/test_api_analysis_schemas.py tests/test_api_errors.py tests/test_api_request_limits.py -v
+```
+
+---
+
+### 9. Measure Test Coverage
+
+Reproduce the latest statement-coverage command:
+
+```bash
+python -m pytest tests/ -q --cov=backend --cov-report=term-missing
+```
+
+To measure statement and branch coverage together (not the command used for the latest reported statement-only result):
 
 ```bash
 python -m pytest tests/ --cov=backend --cov-branch --cov-report=term-missing -q
@@ -1337,7 +1592,7 @@ Open `htmlcov/index.html` in a browser, or use Windows PowerShell:
 Start-Process htmlcov/index.html
 ```
 
-The generated `.coverage` file and `htmlcov/` directory are excluded from Git. The latest local dependency, syntax compilation and Git whitespace checks passed.
+The generated `.coverage` file and `htmlcov/` directory are excluded from Git. Run the dependency, syntax compilation and Git whitespace checks before committing changes.
 
 ---
 
@@ -1420,15 +1675,21 @@ The generated `.coverage` file and `htmlcov/` directory are excluded from Git. T
 
 ### Phase 5 — API and SQL Integration
 
-- [ ] FastAPI backend
-- [ ] CSV and Excel upload endpoints
-- [ ] API-level dataset schema validation
-- [ ] Analytical result endpoints
+- [x] FastAPI backend and health endpoint
+- [x] Multipart CSV and Excel upload endpoint
+- [x] API-level dataset schema validation via the Analysis Service
+- [x] Analytical JSON report returned by the upload endpoint
+- [x] API response validation with Pydantic models
+- [x] Swagger UI and OpenAPI documentation
+- [x] API integration and response schema testing for current endpoints
+- [x] Centralized JSON error handling and documented error responses
+- [x] ASGI request-size protection and temporary-file handling
+- [x] Request-size boundary, body replay, disconnect, and isolation testing
 - [ ] DuckDB integration
 - [ ] SQL-based analytical queries
-- [ ] API response validation
-- [ ] API documentation
-- [ ] API integration testing
+- [ ] Read-only SQL and structured query-plan validation
+- [ ] Additional SQL/analysis endpoints as required for the user-facing workflow
+- [ ] Final API and SQL integration, reliability and security validation
 
 ### Phase 6 — Visualization and Dashboard
 
@@ -1449,7 +1710,7 @@ The generated `.coverage` file and `htmlcov/` directory are excluded from Git. T
 - [ ] Context-aware business insights
 - [ ] Analytical result validation
 - [ ] Growth reliability-aware interpretations
-- [ ] AI response evaluation
+- [ ] AI response evaluation using at least 50 natural-language questions (target: at least 90% accuracy; not yet measured)
 
 ### Phase 8 — Deployment and Production Readiness
 
@@ -1459,7 +1720,8 @@ The generated `.coverage` file and `htmlcov/` directory are excluded from Git. T
 - [ ] Security improvements
 - [ ] End-to-end testing
 - [ ] Deployment
-- [ ] Release management
+- [ ] Release management for the complete MVP (the data-layer v0.1.0 milestone is already tagged)
+- [ ] User documentation and portfolio demo
 
 ---
 
@@ -1499,7 +1761,10 @@ Performance improvements are evaluated alongside regression tests and real datas
 - Unknown customers are retained in overall sales analytics.
 - The central Analysis Service is validated for the current retail schema; broader schema support and production readiness remain outside this milestone.
 - Full measured code coverage does not guarantee correctness for every possible input or future integration.
-- The analytics engine does not yet provide a public REST API.
+- A working local REST API is available, but public deployment and production-readiness validation have not been completed.
+- Current API routes expose a health check and a file-upload analysis workflow; SQL-based query endpoints are still planned.
+- The request-size middleware protects only POST /analysis/upload; production-level concurrency, rate limiting, authentication, timeout and resource policies still need evaluation.
+- The latest reported 100% coverage measures statements only; branch coverage for the expanded API scope has not yet been reported.
 - SQL-based analytical querying is not yet implemented.
 - Interactive dashboards and natural-language interfaces are not yet implemented.
 - LLM integration is planned for a future development phase.
@@ -1521,6 +1786,16 @@ Documentation supports the development process through:
 - Profiling result analysis
 - Regression validation
 - Future development planning
+
+### Recent Development Milestones
+
+| Date | Milestone | Outcome |
+|---|---|---|
+| December 16, 2026 | Data layer v0.1.0 | 1,055 tests; historical 100% statement and branch coverage |
+| December 17, 2026 | FastAPI foundation | Upload analysis, typed responses and 1,118 passing tests |
+| December 18, 2026 | API validation expansion | 1,325 passing tests; expanded schema and integration scenarios |
+| December 20, 2026 | Standardized errors | 1,355 passing tests; documented OpenAPI error responses and manual HTTP 415 verification |
+| December 20, 2026 | Request-size middleware | 1,368 passing tests; 100% measured backend statement coverage |
 
 ---
 
