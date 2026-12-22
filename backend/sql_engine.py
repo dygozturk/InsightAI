@@ -50,6 +50,62 @@ PREDEFINED_QUERIES = {
         GROUP BY StockCode
         ORDER BY StockCode ASC
     """,
+        "customer_totals": """
+            SELECT
+                "Customer ID",
+                COUNT(DISTINCT Invoice) AS Orders,
+                COALESCE(
+                    SUM(
+                        CAST(Quantity AS DOUBLE)
+                        * CAST(Price AS DOUBLE)
+                    ),
+                    0.0
+                ) AS Revenue,
+                COALESCE(SUM(Quantity), 0) AS Units
+            FROM sales
+            WHERE "Customer ID" IS NOT NULL
+            GROUP BY "Customer ID"
+            ORDER BY "Customer ID" ASC
+        """,
+        "customer_summary": """
+            SELECT
+                COUNT(*) AS total_rows,
+
+                COUNT(*) FILTER (
+                    WHERE "Customer ID" IS NOT NULL
+                ) AS known_customer_rows,
+
+                COUNT(DISTINCT Invoice) FILTER (
+                    WHERE "Customer ID" IS NOT NULL
+                ) AS known_customer_orders,
+
+                COALESCE(
+                    SUM(
+                        CAST(Quantity AS DOUBLE)
+                        * CAST(Price AS DOUBLE)
+                    ) FILTER (
+                        WHERE "Customer ID" IS NOT NULL
+                    ),
+                    0.0
+                ) AS known_customer_revenue,
+
+                COALESCE(
+                    SUM(Quantity) FILTER (
+                        WHERE "Customer ID" IS NOT NULL
+                    ),
+                    0
+                ) AS known_customer_units,
+
+                COALESCE(
+                    SUM(
+                        CAST(Quantity AS DOUBLE)
+                        * CAST(Price AS DOUBLE)
+                    ),
+                    0.0
+                ) AS total_revenue
+
+            FROM sales
+        """,
 }
 
 
@@ -60,6 +116,18 @@ REQUIRED_COLUMNS = {
     "product_totals": (
         "StockCode",
         "Description",
+        "Quantity",
+        "Price",
+    ),
+     "customer_totals": (
+        "Customer ID",
+        "Invoice",
+        "Quantity",
+        "Price",
+    ),
+    "customer_summary": (
+        "Customer ID",
+        "Invoice",
         "Quantity",
         "Price",
     ),
@@ -211,4 +279,178 @@ def calculate_sql_product_rankings(
         "top_revenue_products": top_revenue[
             ["StockCode", "Description", "Revenue"]
         ],
+    }
+
+def calculate_sql_customer_metrics(
+    dataframe: pd.DataFrame,
+    top_n: int = 10,
+    *,
+    total_revenue: float | None = None,
+) -> dict:
+    """Calculate customer metrics using DuckDB."""
+
+    if not isinstance(dataframe, pd.DataFrame):
+        raise TypeError(
+            "Input must be a pandas DataFrame."
+        )
+
+    for column in REQUIRED_COLUMNS["customer_totals"]:
+        if column not in dataframe.columns:
+            raise ValueError(
+                f"Missing required column: {column}"
+            )
+
+    if (
+        not isinstance(top_n, int)
+        or isinstance(top_n, bool)
+        or top_n <= 0
+    ):
+        raise ValueError(
+            "top_n must be greater than 0"
+        )
+
+    customer_metrics = execute_predefined_query(
+        dataframe,
+        "customer_totals",
+    )
+
+    summary = execute_predefined_query(
+        dataframe,
+        "customer_summary",
+    ).iloc[0]
+
+    customer_metrics["Customer ID"] = (
+        customer_metrics["Customer ID"]
+        .astype(dataframe["Customer ID"].dtype)
+    )
+
+    customer_metrics = (
+        customer_metrics
+        .sort_values("Customer ID")
+        .reset_index(drop=True)
+    )
+
+    total_customers = len(customer_metrics)
+
+    repeat_customers = int(
+        (customer_metrics["Orders"] > 1).sum()
+    )
+
+    single_purchase_customers = (
+        total_customers - repeat_customers
+    )
+
+    known_customer_orders = int(
+        summary["known_customer_orders"]
+    )
+
+    known_customer_revenue = float(
+        summary["known_customer_revenue"]
+    )
+
+    known_customer_units = int(
+        summary["known_customer_units"]
+    )
+
+    known_customer_rows = int(
+        summary["known_customer_rows"]
+    )
+
+    total_rows = int(
+        summary["total_rows"]
+    )
+
+    if total_revenue is None:
+        total_revenue = float(
+            summary["total_revenue"]
+        )
+
+    top_revenue_customers = (
+        customer_metrics[
+            ["Customer ID", "Revenue"]
+        ]
+        .sort_values("Revenue", ascending=False)
+        .head(top_n)
+        .reset_index(drop=True)
+    )
+
+    top_customer_revenue = float(
+        top_revenue_customers["Revenue"].sum()
+    )
+
+    top_revenue_customers["Revenue"] = (
+        top_revenue_customers["Revenue"].round(2)
+    )
+
+    def safe_ratio(
+        numerator,
+        denominator,
+        multiplier=1,
+    ) -> float:
+
+        if denominator == 0:
+            return 0.0
+
+        return round(
+            float(
+                numerator / denominator * multiplier
+            ),
+            2,
+        )
+
+    return {
+        "total_customers": total_customers,
+
+        "average_orders_per_customer": safe_ratio(
+            known_customer_orders,
+            total_customers,
+        ),
+
+        "repeat_customers": repeat_customers,
+
+        "repeat_customer_rate": safe_ratio(
+            repeat_customers,
+            total_customers,
+            100,
+        ),
+
+        "average_revenue_per_customer": safe_ratio(
+            known_customer_revenue,
+            total_customers,
+        ),
+
+        "top_revenue_customers": top_revenue_customers,
+
+        "top_customer_revenue_share": safe_ratio(
+            top_customer_revenue,
+            total_revenue,
+            100,
+        ),
+
+        "average_units_per_customer": safe_ratio(
+            known_customer_units,
+            total_customers,
+        ),
+
+        "single_purchase_customers": (
+            single_purchase_customers
+        ),
+
+        "single_purchase_customer_rate": safe_ratio(
+            single_purchase_customers,
+            total_customers,
+            100,
+        ),
+
+        "customer_data_coverage": safe_ratio(
+            known_customer_rows,
+            total_rows,
+            100,
+        ),
+
+        "customer_revenue_coverage": safe_ratio(
+            known_customer_revenue,
+            total_revenue,
+            100,
+        ),
     }

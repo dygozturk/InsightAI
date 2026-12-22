@@ -4,12 +4,14 @@ import pytest
 from backend.analytics import (
     calculate_sales_metrics,
     calculate_product_rankings,
+    calculate_customer_metrics,
 )
 
 from backend.sql_engine import (
     execute_predefined_query,
     calculate_sql_sales_metrics,
     calculate_sql_product_rankings,
+    calculate_sql_customer_metrics,
 )
 
 from backend.analysis_service import analyze_dataframe_detailed
@@ -501,3 +503,579 @@ def test_sql_product_rankings_analysis_service_parity():
             expected[key],
             check_dtype=False,
         )
+
+def test_customer_totals_query():
+
+    df = pd.DataFrame({
+        "Customer ID": ["101", "101", "102"],
+        "Invoice": ["001", "002", "003"],
+        "Quantity": [2, 3, 4],
+        "Price": [5.0, 10.0, 2.5],
+    })
+
+    result = execute_predefined_query(
+        df,
+        "customer_totals",
+    )
+
+    assert result["Customer ID"].tolist() == [
+        "101",
+        "102",
+    ]
+
+    assert result["Orders"].tolist() == [2, 1]
+
+    assert result["Revenue"].tolist() == [40.0, 10.0]
+
+    assert result["Units"].tolist() == [5, 4]
+
+def test_customer_totals_excludes_unknown_customers():
+
+    df = pd.DataFrame({
+        "Customer ID": ["101", "101", None],
+        "Invoice": ["001", "001", "002"],
+        "Quantity": [2, 3, 100],
+        "Price": [5.0, 2.0, 10.0],
+    })
+
+    result = execute_predefined_query(
+        df,
+        "customer_totals",
+    )
+
+    assert len(result) == 1
+
+    assert result.iloc[0]["Customer ID"] == "101"
+
+    assert result.iloc[0]["Orders"] == 1
+
+    assert result.iloc[0]["Revenue"] == 16.0
+
+    assert result.iloc[0]["Units"] == 5
+def test_customer_totals_no_known_customers():
+
+    df = pd.DataFrame({
+        "Customer ID": [None, None],
+        "Invoice": ["001", "002"],
+        "Quantity": [2, 3],
+        "Price": [5.0, 10.0],
+    })
+
+    result = execute_predefined_query(
+        df,
+        "customer_totals",
+    )
+
+    assert result.empty
+
+    assert result.columns.tolist() == [
+        "Customer ID",
+        "Orders",
+        "Revenue",
+        "Units",
+    ]
+
+def test_customer_summary_query():
+
+    df = pd.DataFrame({
+        "Customer ID": ["101", "102", None],
+        "Invoice": ["001", "002", "003"],
+        "Quantity": [2, 3, 4],
+        "Price": [5.0, 10.0, 2.5],
+    })
+
+    result = execute_predefined_query(
+        df,
+        "customer_summary",
+    ).iloc[0]
+
+    assert result["total_rows"] == 3
+
+    assert result["known_customer_rows"] == 2
+
+    assert result["known_customer_orders"] == 2
+
+    assert result["known_customer_revenue"] == 40.0
+
+    assert result["known_customer_units"] == 5
+
+    assert result["total_revenue"] == 50.0
+
+def test_customer_summary_distinct_orders():
+
+    df = pd.DataFrame({
+        "Customer ID": ["101", "101", "102"],
+        "Invoice": ["001", "001", "001"],
+        "Quantity": [1, 2, 3],
+        "Price": [10.0, 10.0, 10.0],
+    })
+
+    result = execute_predefined_query(
+        df,
+        "customer_summary",
+    ).iloc[0]
+
+    assert result["known_customer_rows"] == 3
+
+    assert result["known_customer_orders"] == 1
+
+    assert result["known_customer_revenue"] == 60.0
+
+    assert result["known_customer_units"] == 6
+
+def test_customer_summary_no_known_customers():
+
+    df = pd.DataFrame({
+        "Customer ID": [None, None],
+        "Invoice": ["001", "002"],
+        "Quantity": [2, 3],
+        "Price": [5.0, 10.0],
+    })
+
+    result = execute_predefined_query(
+        df,
+        "customer_summary",
+    ).iloc[0]
+
+    assert result["total_rows"] == 2
+
+    assert result["known_customer_rows"] == 0
+
+    assert result["known_customer_orders"] == 0
+
+    assert result["known_customer_revenue"] == 0.0
+
+    assert result["known_customer_units"] == 0
+
+    assert result["total_revenue"] == 40.0
+
+def test_customer_summary_empty_dataframe():
+
+    df = pd.DataFrame({
+        "Customer ID": pd.Series(dtype="str"),
+        "Invoice": pd.Series(dtype="str"),
+        "Quantity": pd.Series(dtype="int64"),
+        "Price": pd.Series(dtype="float64"),
+    })
+
+    result = execute_predefined_query(
+        df,
+        "customer_summary",
+    ).iloc[0]
+
+    assert result["total_rows"] == 0
+
+    assert result["known_customer_rows"] == 0
+
+    assert result["known_customer_orders"] == 0
+
+    assert result["known_customer_revenue"] == 0.0
+
+    assert result["known_customer_units"] == 0
+
+    assert result["total_revenue"] == 0.0
+
+def test_calculate_sql_customer_metrics():
+
+    df = pd.DataFrame({
+        "Customer ID": ["101", "101", "102", None],
+        "Invoice": ["001", "002", "003", "004"],
+        "Quantity": [2, 3, 4, 5],
+        "Price": [5.0, 10.0, 2.5, 10.0],
+    })
+
+    result = calculate_sql_customer_metrics(df)
+
+    assert result["total_customers"] == 2
+
+    assert result["average_orders_per_customer"] == 1.5
+
+    assert result["repeat_customers"] == 1
+
+    assert result["repeat_customer_rate"] == 50.0
+
+    assert result["average_revenue_per_customer"] == 25.0
+
+    assert result["top_customer_revenue_share"] == 50.0
+
+    assert result["average_units_per_customer"] == 4.5
+
+    assert result["single_purchase_customers"] == 1
+
+    assert result["single_purchase_customer_rate"] == 50.0
+
+    assert result["customer_data_coverage"] == 75.0
+
+    assert result["customer_revenue_coverage"] == 50.0
+
+    top_customers = result["top_revenue_customers"]
+
+    assert top_customers["Customer ID"].tolist() == [
+        "101",
+        "102",
+    ]
+
+    assert top_customers["Revenue"].tolist() == [
+        40.0,
+        10.0,
+    ]
+
+def test_calculate_sql_customer_metrics_top_n():
+
+    df = pd.DataFrame({
+        "Customer ID": ["101", "102", "103"],
+        "Invoice": ["001", "002", "003"],
+        "Quantity": [1, 2, 3],
+        "Price": [10.0, 10.0, 10.0],
+    })
+
+    result = calculate_sql_customer_metrics(
+        df,
+        top_n=1,
+    )
+
+    top_customers = result["top_revenue_customers"]
+
+    assert len(top_customers) == 1
+
+    assert top_customers.iloc[0]["Customer ID"] == "103"
+
+    assert top_customers.iloc[0]["Revenue"] == 30.0
+
+    assert result["top_customer_revenue_share"] == 50.0
+
+def test_calculate_sql_customer_metrics_preserves_input():
+
+    df = pd.DataFrame({
+        "Customer ID": ["101", "102"],
+        "Invoice": ["001", "002"],
+        "Quantity": [2, 3],
+        "Price": [5.0, 10.0],
+    })
+
+    original = df.copy(deep=True)
+
+    calculate_sql_customer_metrics(df)
+
+    pd.testing.assert_frame_equal(
+        df,
+        original,
+    )
+
+def test_sql_customer_metrics_invalid_dataframe():
+
+    with pytest.raises(
+        TypeError,
+        match="Input must be a pandas DataFrame",
+    ):
+        calculate_sql_customer_metrics([])
+
+@pytest.mark.parametrize(
+    "missing_column",
+    ["Customer ID", "Invoice", "Quantity", "Price"],
+)
+def test_sql_customer_metrics_missing_columns(
+    missing_column,
+):
+
+    df = pd.DataFrame({
+        "Customer ID": ["101"],
+        "Invoice": ["001"],
+        "Quantity": [2],
+        "Price": [5.0],
+    })
+
+    df = df.drop(columns=[missing_column])
+
+    with pytest.raises(
+        ValueError,
+        match=f"Missing required column: {missing_column}",
+    ):
+        calculate_sql_customer_metrics(df)
+
+@pytest.mark.parametrize(
+    "top_n",
+    [0, -1, True, False, 1.5, "2", None],
+)
+def test_sql_customer_metrics_invalid_top_n(top_n):
+
+    df = pd.DataFrame({
+        "Customer ID": ["101"],
+        "Invoice": ["001"],
+        "Quantity": [2],
+        "Price": [5.0],
+    })
+
+    with pytest.raises(
+        ValueError,
+        match="top_n must be greater than 0",
+    ):
+        calculate_sql_customer_metrics(
+            df,
+            top_n=top_n,
+        )
+
+def test_sql_customer_metrics_empty_dataframe():
+
+    df = pd.DataFrame({
+        "Customer ID": pd.Series(dtype="str"),
+        "Invoice": pd.Series(dtype="str"),
+        "Quantity": pd.Series(dtype="int64"),
+        "Price": pd.Series(dtype="float64"),
+    })
+
+    result = calculate_sql_customer_metrics(df)
+
+    for key, value in result.items():
+
+        if key == "top_revenue_customers":
+
+            assert value.empty
+
+            assert value.columns.tolist() == [
+                "Customer ID",
+                "Revenue",
+            ]
+
+        else:
+            assert value == 0
+
+def test_sql_customer_metrics_unknown_customers():
+
+    df = pd.DataFrame({
+        "Customer ID": [None, None],
+        "Invoice": ["001", "002"],
+        "Quantity": [2, 3],
+        "Price": [5.0, 10.0],
+    })
+
+    result = calculate_sql_customer_metrics(df)
+
+    assert result["total_customers"] == 0
+
+    assert result["repeat_customers"] == 0
+
+    assert result["single_purchase_customers"] == 0
+
+    assert result["average_orders_per_customer"] == 0.0
+
+    assert result["customer_data_coverage"] == 0.0
+
+    assert result["customer_revenue_coverage"] == 0.0
+
+    assert result["top_revenue_customers"].empty
+
+@pytest.mark.parametrize(
+    "total_revenue, expected_share, expected_coverage",
+    [
+        (100.0, 20.0, 30.0),
+        (0.0, 0.0, 0.0),
+    ],
+)
+def test_sql_customer_metrics_external_revenue(
+    total_revenue,
+    expected_share,
+    expected_coverage,
+):
+
+    df = pd.DataFrame({
+        "Customer ID": ["101", "102"],
+        "Invoice": ["001", "002"],
+        "Quantity": [1, 2],
+        "Price": [10.0, 10.0],
+    })
+
+    result = calculate_sql_customer_metrics(
+        df,
+        top_n=1,
+        total_revenue=total_revenue,
+    )
+
+    assert (
+        result["top_customer_revenue_share"]
+        == expected_share
+    )
+
+    assert (
+        result["customer_revenue_coverage"]
+        == expected_coverage
+    )
+
+def _assert_customer_metrics_parity(
+    df,
+    top_n=10,
+    total_revenue=None,
+):
+
+    expected = calculate_customer_metrics(
+        df,
+        top_n=top_n,
+        total_revenue=total_revenue,
+    )
+
+    actual = calculate_sql_customer_metrics(
+        df,
+        top_n=top_n,
+        total_revenue=total_revenue,
+    )
+
+    assert actual.keys() == expected.keys()
+
+    for key in expected:
+
+        if key == "top_revenue_customers":
+
+            pd.testing.assert_frame_equal(
+                actual[key],
+                expected[key],
+            )
+
+        else:
+
+            assert actual[key] == expected[key], key
+
+@pytest.mark.parametrize(
+    "customer_dtype",
+    ["string", "Int64", "float64", "category"],
+)
+def test_sql_customer_metrics_dtype_parity(
+    customer_dtype,
+):
+
+    df = pd.DataFrame({
+        "Customer ID": pd.Series(
+            [101, 101, 102, 103, None],
+            dtype=customer_dtype,
+        ),
+        "Invoice": [
+            "001", "002", "002", "003", "004"
+        ],
+        "Quantity": [2, 3, 4, 1, 5],
+        "Price": [5.0, 10.0, 2.5, 4.0, 10.0],
+    })
+
+    _assert_customer_metrics_parity(df)
+
+@pytest.mark.parametrize(
+    "top_n, total_revenue",
+    [
+        (1, None),
+        (2, 200.0),
+        (10, 0.0),
+    ],
+)
+def test_sql_customer_metrics_parameter_parity(
+    top_n,
+    total_revenue,
+):
+
+    df = pd.DataFrame({
+        "Customer ID": ["101", "101", "102", "103"],
+        "Invoice": ["001", "002", "003", "004"],
+        "Quantity": [2, 3, 4, 1],
+        "Price": [5.25, 10.75, 2.5, 8.15],
+    })
+
+    _assert_customer_metrics_parity(
+        df,
+        top_n=top_n,
+        total_revenue=total_revenue,
+    )
+
+def test_sql_customer_metrics_empty_parity():
+
+    df = pd.DataFrame({
+        "Customer ID": pd.Series(dtype="string"),
+        "Invoice": pd.Series(dtype="string"),
+        "Quantity": pd.Series(dtype="int64"),
+        "Price": pd.Series(dtype="float64"),
+    })
+
+    _assert_customer_metrics_parity(df)
+
+def test_sql_customer_metrics_unknown_parity():
+
+    df = pd.DataFrame({
+        "Customer ID": pd.Series(
+            [None, None],
+            dtype="string",
+        ),
+        "Invoice": ["001", "002"],
+        "Quantity": [2, 3],
+        "Price": [5.0, 10.0],
+    })
+
+    _assert_customer_metrics_parity(df)
+
+def test_sql_customer_metrics_missing_invoice_parity():
+
+    df = pd.DataFrame({
+        "Customer ID": ["101", "101", "102"],
+        "Invoice": ["001", None, None],
+        "Quantity": [2, 3, 4],
+        "Price": [5.0, 10.0, 2.5],
+    })
+
+    _assert_customer_metrics_parity(df)
+
+def test_sql_customer_metrics_rounding_parity():
+
+    df = pd.DataFrame({
+        "Customer ID": ["101", "102", "103"],
+        "Invoice": ["001", "002", "003"],
+        "Quantity": [1, 1, 1],
+        "Price": [10.003, 10.004, 5.555],
+    })
+
+    _assert_customer_metrics_parity(
+        df,
+        top_n=1,
+    )
+
+    result = calculate_sql_customer_metrics(
+        df,
+        top_n=1,
+    )
+
+    assert (
+        result["top_revenue_customers"]
+        .iloc[0]["Customer ID"] == "102"
+    )
+
+def test_sql_customer_metrics_analysis_service_parity():
+
+    df = pd.DataFrame({
+        "Invoice": ["001", "001", "002", "003"],
+        "StockCode": ["85048", "22041", "85048", "22041"],
+        "Description": ["Kalem", "Defter", "Kalem", "Defter"],
+        "Quantity": [2, 1, 4, 3],
+        "InvoiceDate": [
+            "2009-12-01",
+            "2009-12-01",
+            "2009-12-02",
+            "2009-12-03",
+        ],
+        "Price": [3.50, 5.00, 3.50, 5.00],
+        "Customer ID": ["101", "101", "102", "101"],
+        "Country": [
+            "United Kingdom",
+            "United Kingdom",
+            "France",
+            "United Kingdom",
+        ],
+    })
+
+    analysis = analyze_dataframe_detailed(df)
+
+    _assert_customer_metrics_parity(
+        analysis.cleaned_df,
+    )
+
+    sales_metrics = calculate_sql_sales_metrics(
+        analysis.cleaned_df
+    )
+
+    _assert_customer_metrics_parity(
+        analysis.cleaned_df,
+        total_revenue=sales_metrics["total_revenue"],
+    )
