@@ -4,6 +4,7 @@ import pandas as pd
 from backend.analytics import (
     filter_product_records,
     get_product_descriptions,
+    detect_partial_boundary_months,
 )
 
 PREDEFINED_QUERIES = {
@@ -106,6 +107,110 @@ PREDEFINED_QUERIES = {
 
             FROM sales
         """,
+        "daily_totals": """
+            SELECT
+                CAST(InvoiceDate AS DATE) AS "Date",
+
+                COALESCE(
+                    SUM(
+                        CAST(Quantity AS DOUBLE)
+                        * CAST(Price AS DOUBLE)
+                    ),
+                    0.0
+                ) AS Revenue,
+
+                COUNT(DISTINCT Invoice) AS Orders
+
+            FROM sales
+            WHERE InvoiceDate IS NOT NULL
+            GROUP BY 1
+            ORDER BY 1
+        """,
+        "monthly_totals": """
+            WITH monthly AS (
+                SELECT
+                    CAST(
+                        DATE_TRUNC(
+                            'month',
+                            CAST(InvoiceDate AS TIMESTAMP)
+                        ) AS DATE
+                    ) AS "Month",
+
+                    COALESCE(
+                        SUM(
+                            CAST(Quantity AS DOUBLE)
+                            * CAST(Price AS DOUBLE)
+                        ),
+                        0.0
+                    ) AS Revenue,
+
+                    COUNT(DISTINCT Invoice) AS Orders,
+
+                    COALESCE(SUM(Quantity), 0) AS Units
+
+                FROM sales
+                WHERE InvoiceDate IS NOT NULL
+                GROUP BY 1
+            ),
+
+            lagged AS (
+                SELECT
+                    *,
+                    LAG("Month") OVER (
+                        ORDER BY "Month"
+                    ) AS PreviousMonth,
+
+                    LAG(Revenue) OVER (
+                        ORDER BY "Month"
+                    ) AS PreviousRevenue
+
+                FROM monthly
+            )
+
+            SELECT
+                "Month",
+                Revenue,
+                Orders,
+                Units,
+                PreviousMonth,
+                PreviousRevenue,
+
+                CASE
+                    WHEN DATE_DIFF(
+                        'month',
+                        PreviousMonth,
+                        "Month"
+                    ) = 1
+                    AND PreviousRevenue <> 0
+
+                    THEN (
+                        (Revenue - PreviousRevenue)
+                        / PreviousRevenue * 100
+                    )
+
+                    ELSE NULL
+                END AS GrowthRate,
+
+                CASE
+                    WHEN PreviousMonth IS NULL
+                        THEN 'no_previous_month'
+
+                    WHEN DATE_DIFF(
+                        'month',
+                        PreviousMonth,
+                        "Month"
+                    ) <> 1
+                        THEN 'missing_previous_month'
+
+                    WHEN PreviousRevenue = 0
+                        THEN 'zero_previous_revenue'
+
+                    ELSE 'comparable'
+                END AS GrowthStatus
+
+            FROM lagged
+            ORDER BY "Month"
+        """,
 }
 
 
@@ -127,6 +232,18 @@ REQUIRED_COLUMNS = {
     ),
     "customer_summary": (
         "Customer ID",
+        "Invoice",
+        "Quantity",
+        "Price",
+    ),
+    "daily_totals": (
+        "InvoiceDate",
+        "Invoice",
+        "Quantity",
+        "Price",
+    ),
+    "monthly_totals": (
+        "InvoiceDate",
         "Invoice",
         "Quantity",
         "Price",
@@ -453,4 +570,192 @@ def calculate_sql_customer_metrics(
             total_revenue,
             100,
         ),
+    }
+
+def _prepare_sql_time_series(
+    dataframe: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.Series]:
+    """Prepare dates for DuckDB time series queries."""
+
+    if not isinstance(dataframe, pd.DataFrame):
+        raise TypeError(
+            "Input must be a pandas DataFrame."
+        )
+
+    required_columns = REQUIRED_COLUMNS["daily_totals"]
+
+    for column in required_columns:
+
+        if column not in dataframe.columns:
+            raise ValueError(
+                f"Missing required column: {column}"
+            )
+
+    prepared_df = dataframe[
+        list(required_columns)
+    ].copy()
+
+    dates = pd.to_datetime(
+        prepared_df["InvoiceDate"]
+    )
+
+    prepared_df["InvoiceDate"] = (
+        dates.dt.tz_localize(None)
+    )
+
+    return prepared_df, dates
+
+def calculate_sql_daily_metrics(
+    dataframe: pd.DataFrame,
+) -> dict[str, pd.DataFrame]:
+    """Calculate daily sales metrics using DuckDB."""
+
+    prepared_df, dates = _prepare_sql_time_series(
+        dataframe
+    )
+
+    daily_metrics = execute_predefined_query(
+        prepared_df,
+        "daily_totals",
+    )
+
+    daily_metrics["Date"] = (
+        pd.to_datetime(daily_metrics["Date"])
+        .dt.tz_localize(dates.dt.tz)
+        .astype(dates.dtype)
+    )
+
+    daily_metrics["Revenue"] = (
+        daily_metrics["Revenue"].round(2)
+    )
+
+    return {
+        "daily_revenue": daily_metrics[
+            ["Date", "Revenue"]
+        ].copy(),
+
+        "daily_orders": daily_metrics[
+            ["Date", "Orders"]
+        ].copy(),
+    }
+
+def _calculate_sql_monthly_totals(
+    dataframe: pd.DataFrame,
+) -> pd.DataFrame:
+    """Prepare monthly aggregates using DuckDB."""
+
+    prepared_df, _ = _prepare_sql_time_series(
+        dataframe
+    )
+
+    monthly_metrics = execute_predefined_query(
+        prepared_df,
+        "monthly_totals",
+    )
+
+    monthly_metrics["Month"] = (
+        pd.to_datetime(monthly_metrics["Month"])
+        .dt.to_period("M")
+    )
+
+    if pd.api.types.is_integer_dtype(
+        prepared_df["Quantity"]
+    ):
+        monthly_metrics["Units"] = (
+            monthly_metrics["Units"].astype("int64")
+        )
+
+    monthly_metrics["AOV"] = (
+        monthly_metrics["Revenue"]
+        / monthly_metrics["Orders"].replace(
+            0, float("nan")
+        )
+    ).fillna(0.0).round(2)
+
+    return monthly_metrics
+
+
+def calculate_sql_monthly_metrics(
+    dataframe: pd.DataFrame,
+    *,
+    partial_months: list[str] | None = None,
+) -> dict[str, pd.DataFrame]:
+    """Calculate monthly sales metrics using DuckDB."""
+
+    monthly_metrics = _calculate_sql_monthly_totals(
+        dataframe
+    )
+
+    if partial_months is None:
+
+        partial_months = detect_partial_boundary_months(
+            dataframe
+        )
+
+    partial_months = set(partial_months)
+
+    current_partial = (
+        monthly_metrics["Month"]
+        .astype(str)
+        .isin(partial_months)
+    )
+
+    previous_partial = (
+        pd.to_datetime(
+            monthly_metrics["PreviousMonth"]
+        )
+        .dt.to_period("M")
+        .astype(str)
+        .isin(partial_months)
+    )
+
+    partial_mask = (
+        monthly_metrics["GrowthStatus"].eq("comparable")
+        & (current_partial | previous_partial)
+    )
+
+    monthly_metrics["GrowthStatus"] = (
+        monthly_metrics["GrowthStatus"]
+        .mask(partial_mask, "partial_period")
+        .astype(str)
+    )
+
+    monthly_metrics["GrowthRate"] = (
+        monthly_metrics["GrowthRate"].round(2)
+    )
+
+    monthly_metrics["IsComparable"] = (
+        monthly_metrics["GrowthStatus"]
+        == "comparable"
+    )
+
+    monthly_metrics["Revenue"] = (
+        monthly_metrics["Revenue"].round(2)
+    )
+
+    return {
+        "monthly_revenue": monthly_metrics[
+            ["Month", "Revenue"]
+        ].copy(),
+
+        "monthly_orders": monthly_metrics[
+            ["Month", "Orders"]
+        ].copy(),
+
+        "monthly_units_sold": monthly_metrics[
+            ["Month", "Units"]
+        ].copy(),
+
+        "monthly_aov": monthly_metrics[
+            ["Month", "AOV"]
+        ].copy(),
+
+        "monthly_revenue_growth": monthly_metrics[
+            [
+                "Month",
+                "GrowthRate",
+                "GrowthStatus",
+                "IsComparable",
+            ]
+        ].copy(),
     }

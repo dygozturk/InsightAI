@@ -5,6 +5,8 @@ from backend.analytics import (
     calculate_sales_metrics,
     calculate_product_rankings,
     calculate_customer_metrics,
+    calculate_daily_metrics,
+    calculate_monthly_metrics,
 )
 
 from backend.sql_engine import (
@@ -12,6 +14,8 @@ from backend.sql_engine import (
     calculate_sql_sales_metrics,
     calculate_sql_product_rankings,
     calculate_sql_customer_metrics,
+    calculate_sql_daily_metrics,
+    calculate_sql_monthly_metrics,
 )
 
 from backend.analysis_service import analyze_dataframe_detailed
@@ -1079,3 +1083,635 @@ def test_sql_customer_metrics_analysis_service_parity():
         analysis.cleaned_df,
         total_revenue=sales_metrics["total_revenue"],
     )
+
+def test_daily_totals_query():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01 09:00:00",
+            "2009-12-01 15:00:00",
+            "2009-12-02 12:00:00",
+            "2010-01-01 10:00:00",
+        ]),
+        "Invoice": ["001", "001", "001", "002"],
+        "Quantity": [2, 3, 4, 1],
+        "Price": [5.0, 2.0, 2.5, 20.0],
+    })
+
+    result = execute_predefined_query(
+        df,
+        "daily_totals",
+    )
+
+    assert result["Date"].dt.strftime(
+        "%Y-%m-%d"
+    ).tolist() == [
+        "2009-12-01",
+        "2009-12-02",
+        "2010-01-01",
+    ]
+
+    assert result["Revenue"].tolist() == [
+        16.0, 10.0, 20.0
+    ]
+
+    assert result["Orders"].tolist() == [1, 1, 1]
+
+def test_monthly_totals_query():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-01",
+            "2009-12-02",
+            "2010-01-01",
+        ]),
+        "Invoice": ["001", "001", "001", "002"],
+        "Quantity": [2, 3, 4, 1],
+        "Price": [5.0, 2.0, 2.5, 20.0],
+    })
+
+    result = execute_predefined_query(
+        df,
+        "monthly_totals",
+    )
+
+    assert result["Month"].dt.strftime(
+        "%Y-%m"
+    ).tolist() == [
+        "2009-12",
+        "2010-01",
+    ]
+
+    assert result["Revenue"].tolist() == [26.0, 20.0]
+
+    assert result["Orders"].tolist() == [1, 1]
+
+    assert result["Units"].tolist() == [9, 1]
+
+@pytest.mark.parametrize(
+    "query_name",
+    ["daily_totals", "monthly_totals"],
+)
+def test_time_series_queries_missing_values(query_name):
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-01",
+            "2009-12-01",
+            None,
+        ]),
+        "Invoice": ["001", None, "002"],
+        "Quantity": [2, 3, 9],
+        "Price": [5.0, 10.0, 100.0],
+    })
+
+    result = execute_predefined_query(
+        df,
+        query_name,
+    )
+
+    assert len(result) == 1
+
+    assert result.iloc[0]["Revenue"] == 40.0
+
+    assert result.iloc[0]["Orders"] == 1
+
+@pytest.mark.parametrize(
+    "query_name",
+    ["daily_totals", "monthly_totals"],
+)
+def test_time_series_queries_empty_dataframe(
+    query_name,
+):
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.Series(dtype="datetime64[ns]"),
+        "Invoice": pd.Series(dtype="string"),
+        "Quantity": pd.Series(dtype="int64"),
+        "Price": pd.Series(dtype="float64"),
+    })
+
+    result = execute_predefined_query(
+        df,
+        query_name,
+    )
+
+    assert result.empty
+
+def test_calculate_sql_daily_metrics():
+
+    df = pd.DataFrame({
+        "InvoiceDate": [
+            "2009-12-01",
+            "2009-12-01",
+            "2009-12-02",
+        ],
+        "Invoice": ["001", "001", "002"],
+        "Quantity": [2, 3, 4],
+        "Price": [5.0, 2.0, 2.5],
+    })
+
+    result = calculate_sql_daily_metrics(df)
+
+    assert list(result.keys()) == [
+        "daily_revenue",
+        "daily_orders",
+    ]
+
+    assert result["daily_revenue"]["Revenue"].tolist() == [
+        16.0,
+        10.0,
+    ]
+
+    assert result["daily_orders"]["Orders"].tolist() == [
+        1,
+        1,
+    ]
+
+@pytest.mark.parametrize(
+    "date_type",
+    ["string", "datetime", "timezone"],
+)
+def test_sql_daily_metrics_date_type_parity(date_type):
+
+    dates = pd.Series([
+        "2009-12-01 09:00:00",
+        "2009-12-01 15:00:00",
+        "2009-12-02 00:30:00",
+    ])
+
+    if date_type == "datetime":
+
+        dates = pd.to_datetime(dates)
+
+    elif date_type == "timezone":
+
+        dates = (
+            pd.to_datetime(dates)
+            .dt.tz_localize("Europe/Istanbul")
+        )
+
+    df = pd.DataFrame({
+        "InvoiceDate": dates,
+        "Invoice": ["001", "001", "002"],
+        "Quantity": [2, 3, 4],
+        "Price": [5.0, 2.0, 2.5],
+    })
+
+    original = df.copy(deep=True)
+
+    expected = calculate_daily_metrics(df)
+
+    actual = calculate_sql_daily_metrics(df)
+
+    assert actual.keys() == expected.keys()
+
+    for key in expected:
+
+        pd.testing.assert_frame_equal(
+            actual[key],
+            expected[key],
+        )
+
+    pd.testing.assert_frame_equal(
+        df,
+        original,
+    )
+
+@pytest.mark.parametrize(
+    "dates",
+    [[], [None, None]],
+)
+def test_sql_daily_metrics_empty_parity(dates):
+
+    size = len(dates)
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime(
+            pd.Series(dates, dtype="object")
+        ),
+        "Invoice": pd.Series(
+            ["001"] * size,
+            dtype="string",
+        ),
+        "Quantity": pd.Series(
+            [2] * size,
+            dtype="int64",
+        ),
+        "Price": pd.Series(
+            [5.0] * size,
+            dtype="float64",
+        ),
+    })
+
+    expected = calculate_daily_metrics(df)
+
+    actual = calculate_sql_daily_metrics(df)
+
+    for key in expected:
+
+        pd.testing.assert_frame_equal(
+            actual[key],
+            expected[key],
+        )
+
+def test_sql_daily_metrics_invalid_date():
+
+    df = pd.DataFrame({
+        "InvoiceDate": ["invalid-date"],
+        "Invoice": ["001"],
+        "Quantity": [2],
+        "Price": [5.0],
+    })
+
+    with pytest.raises(ValueError):
+
+        calculate_sql_daily_metrics(df)
+
+def test_calculate_sql_monthly_metrics():
+
+    df = pd.DataFrame({
+        "InvoiceDate": [
+            "2009-12-01",
+            "2009-12-15",
+            "2010-01-01",
+        ],
+        "Invoice": ["001", "002", "003"],
+        "Quantity": [2, 3, 4],
+        "Price": [5.0, 10.0, 2.5],
+    })
+
+    result = calculate_sql_monthly_metrics(df)
+
+    assert result["monthly_revenue"]["Revenue"].tolist() == [
+        40.0, 10.0
+    ]
+
+    assert result["monthly_orders"]["Orders"].tolist() == [
+        2, 1
+    ]
+
+    assert result["monthly_units_sold"]["Units"].tolist() == [
+        5, 4
+    ]
+
+    assert result["monthly_aov"]["AOV"].tolist() == [
+        20.0, 10.0
+    ]
+
+@pytest.mark.parametrize(
+    "date_type",
+    ["string", "datetime"],
+)
+@pytest.mark.parametrize(
+    "quantity_dtype",
+    ["int64", "float64"],
+)
+def test_sql_monthly_metrics_dtype_parity(
+    date_type,
+    quantity_dtype,
+):
+
+    dates = pd.Series([
+        "2009-12-01",
+        "2009-12-15",
+        "2010-01-01",
+    ])
+
+    if date_type == "datetime":
+        dates = pd.to_datetime(dates)
+
+    df = pd.DataFrame({
+        "InvoiceDate": dates,
+        "Invoice": ["001", "002", "003"],
+        "Quantity": pd.Series(
+            [2, 3, 4],
+            dtype=quantity_dtype,
+        ),
+        "Price": [5.25, 10.75, 2.5],
+    })
+
+    original = df.copy(deep=True)
+
+    expected = calculate_monthly_metrics(
+        df,
+        partial_months=[],
+    )
+
+    actual = calculate_sql_monthly_metrics(df)
+
+    for key in (
+        "monthly_revenue",
+        "monthly_orders",
+        "monthly_units_sold",
+        "monthly_aov",
+    ):
+
+        pd.testing.assert_frame_equal(
+            actual[key],
+            expected[key],
+        )
+
+    pd.testing.assert_frame_equal(df, original)
+
+@pytest.mark.parametrize(
+    "dates",
+    [[], [None, None]],
+)
+def test_sql_monthly_metrics_empty_parity(dates):
+
+    size = len(dates)
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime(
+            pd.Series(dates, dtype="object")
+        ),
+        "Invoice": pd.Series(
+            ["001"] * size,
+            dtype="string",
+        ),
+        "Quantity": pd.Series(
+            [2] * size,
+            dtype="int64",
+        ),
+        "Price": pd.Series(
+            [5.0] * size,
+            dtype="float64",
+        ),
+    })
+
+    expected = calculate_monthly_metrics(
+        df,
+        partial_months=[],
+    )
+
+    actual = calculate_sql_monthly_metrics(df)
+
+    for key in (
+        "monthly_revenue",
+        "monthly_orders",
+        "monthly_units_sold",
+        "monthly_aov",
+    ):
+
+        pd.testing.assert_frame_equal(
+            actual[key],
+            expected[key],
+        )
+
+def test_sql_monthly_metrics_zero_orders():
+
+    df = pd.DataFrame({
+        "InvoiceDate": ["2009-12-01", "2009-12-02"],
+        "Invoice": [None, None],
+        "Quantity": [2, 3],
+        "Price": [5.0, 10.0],
+    })
+
+    result = calculate_sql_monthly_metrics(df)
+
+    assert result["monthly_revenue"].iloc[0]["Revenue"] == 40.0
+
+    assert result["monthly_orders"].iloc[0]["Orders"] == 0
+
+    assert result["monthly_aov"].iloc[0]["AOV"] == 0.0
+
+def test_sql_time_series_invalid_dataframe():
+
+    with pytest.raises(
+        TypeError,
+        match="Input must be a pandas DataFrame",
+    ):
+
+        calculate_sql_daily_metrics([])
+
+@pytest.mark.parametrize(
+    "missing_column",
+    ["InvoiceDate", "Invoice", "Quantity", "Price"],
+)
+def test_sql_time_series_missing_columns(
+    missing_column,
+):
+
+    df = pd.DataFrame({
+        "InvoiceDate": ["2009-12-01"],
+        "Invoice": ["001"],
+        "Quantity": [2],
+        "Price": [5.0],
+    })
+
+    df = df.drop(columns=[missing_column])
+
+    with pytest.raises(
+        ValueError,
+        match=f"Missing required column: {missing_column}",
+    ):
+
+        calculate_sql_monthly_metrics(df)
+
+def test_sql_monthly_growth_statuses():
+
+    df = pd.DataFrame({
+        "InvoiceDate": [
+            "2010-01-15",
+            "2010-02-15",
+            "2010-04-15",
+            "2010-05-15",
+            "2010-06-15",
+        ],
+        "Invoice": ["001", "002", "003", "004", "005"],
+        "Quantity": [1, 1, 1, 1, 1],
+        "Price": [100.0, 150.0, 0.0, 100.0, 50.0],
+    })
+
+    result = calculate_sql_monthly_metrics(
+        df,
+        partial_months=["2010-05"],
+    )
+
+    growth = result["monthly_revenue_growth"]
+
+    assert growth["GrowthStatus"].tolist() == [
+        "no_previous_month",
+        "comparable",
+        "missing_previous_month",
+        "zero_previous_revenue",
+        "partial_period",
+    ]
+
+    assert growth["IsComparable"].tolist() == [
+        False,
+        True,
+        False,
+        False,
+        False,
+    ]
+
+    assert pd.isna(growth.iloc[0]["GrowthRate"])
+
+    assert growth.iloc[1]["GrowthRate"] == 50.0
+
+    assert pd.isna(growth.iloc[2]["GrowthRate"])
+
+    assert pd.isna(growth.iloc[3]["GrowthRate"])
+
+    assert growth.iloc[4]["GrowthRate"] == -50.0
+
+@pytest.mark.parametrize(
+    "partial_months",
+    [
+        [],
+        ["2010-02"],
+        ["2010-01"],
+        None,
+    ],
+)
+def test_sql_monthly_growth_parity(partial_months):
+
+    df = pd.DataFrame({
+        "InvoiceDate": [
+            "2010-01-15",
+            "2010-02-15",
+            "2010-04-15",
+            "2010-05-15",
+            "2010-06-15",
+        ],
+        "Invoice": ["001", "002", "003", "004", "005"],
+        "Quantity": [1, 1, 1, 1, 1],
+        "Price": [100.0, 150.0, 0.0, 100.0, 50.0],
+    })
+
+    expected = calculate_monthly_metrics(
+        df,
+        partial_months=partial_months,
+    )
+
+    actual = calculate_sql_monthly_metrics(
+        df,
+        partial_months=partial_months,
+    )
+
+    assert actual.keys() == expected.keys()
+
+    for key in expected:
+
+        pd.testing.assert_frame_equal(
+            actual[key],
+            expected[key],
+        )
+
+def test_sql_monthly_growth_before_rounding():
+
+    df = pd.DataFrame({
+        "InvoiceDate": ["2010-01-15", "2010-02-15"],
+        "Invoice": ["001", "002"],
+        "Quantity": [1, 1],
+        "Price": [0.004, 0.006],
+    })
+
+    result = calculate_sql_monthly_metrics(
+        df,
+        partial_months=[],
+    )
+
+    growth = result["monthly_revenue_growth"]
+
+    assert growth.iloc[1]["GrowthRate"] == 50.0
+
+    assert growth.iloc[1]["GrowthStatus"] == "comparable"
+
+@pytest.mark.parametrize(
+    "dates",
+    [[], [None, None]],
+)
+def test_sql_monthly_growth_empty_parity(dates):
+
+    size = len(dates)
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime(
+            pd.Series(dates, dtype="object")
+        ),
+        "Invoice": pd.Series(
+            ["001"] * size,
+            dtype="string",
+        ),
+        "Quantity": pd.Series(
+            [2] * size,
+            dtype="int64",
+        ),
+        "Price": pd.Series(
+            [5.0] * size,
+            dtype="float64",
+        ),
+    })
+
+    expected = calculate_monthly_metrics(df)
+
+    actual = calculate_sql_monthly_metrics(df)
+
+    assert actual.keys() == expected.keys()
+
+    for key in expected:
+
+        pd.testing.assert_frame_equal(
+            actual[key],
+            expected[key],
+        )
+
+def test_sql_time_series_analysis_service_parity():
+
+    df = pd.DataFrame({
+        "Invoice": ["001", "002", "003", "004"],
+        "StockCode": ["85048", "22041", "85048", "22041"],
+        "Description": ["Kalem", "Defter", "Kalem", "Defter"],
+        "Quantity": [2, 3, 4, 5],
+        "InvoiceDate": [
+            "2009-12-01",
+            "2009-12-31",
+            "2010-01-01",
+            "2010-01-31",
+        ],
+        "Price": [3.50, 5.00, 3.50, 5.00],
+        "Customer ID": ["101", "102", "101", "102"],
+        "Country": ["France"] * 4,
+    })
+
+    analysis = analyze_dataframe_detailed(df)
+
+    cleaned_df = analysis.cleaned_df
+
+    expected_daily = calculate_daily_metrics(
+        cleaned_df
+    )
+
+    actual_daily = calculate_sql_daily_metrics(
+        cleaned_df
+    )
+
+    assert actual_daily.keys() == expected_daily.keys()
+
+    for key in expected_daily:
+
+        pd.testing.assert_frame_equal(
+            actual_daily[key],
+            expected_daily[key],
+        )
+
+    expected_monthly = calculate_monthly_metrics(
+        cleaned_df
+    )
+
+    actual_monthly = calculate_sql_monthly_metrics(
+        cleaned_df
+    )
+
+    assert actual_monthly.keys() == expected_monthly.keys()
+
+    for key in expected_monthly:
+
+        pd.testing.assert_frame_equal(
+            actual_monthly[key],
+            expected_monthly[key],
+        )
