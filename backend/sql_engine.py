@@ -211,6 +211,79 @@ PREDEFINED_QUERIES = {
             FROM lagged
             ORDER BY "Month"
         """,
+        "time_series_coverage": """
+            WITH dated_sales AS (
+                SELECT
+                    CAST(InvoiceDate AS DATE) AS sale_date
+                FROM sales
+                WHERE InvoiceDate IS NOT NULL
+            ),
+
+            bounds AS (
+                SELECT
+                    MIN(sale_date) AS StartDate,
+                    MAX(sale_date) AS EndDate
+                FROM dated_sales
+            ),
+
+            observed AS (
+                SELECT DISTINCT
+                    CAST(
+                        DATE_TRUNC('month', sale_date)
+                        AS DATE
+                    ) AS "Month"
+                FROM dated_sales
+            ),
+
+            calendar AS (
+                SELECT
+                    CAST(
+                        UNNEST(
+                            GENERATE_SERIES(
+                                DATE_TRUNC('month', StartDate),
+                                DATE_TRUNC('month', EndDate),
+                                INTERVAL '1 month'
+                            )
+                        ) AS DATE
+                    ) AS "Month"
+                FROM bounds
+            )
+
+            SELECT
+                calendar."Month",
+
+                observed."Month" IS NOT NULL
+                    AS IsObserved,
+
+                bounds.StartDate,
+                bounds.EndDate,
+
+                (
+                    (
+                        calendar."Month" = DATE_TRUNC(
+                            'month', bounds.StartDate
+                        )
+                        AND bounds.StartDate <> calendar."Month"
+                    )
+                    OR
+                    (
+                        calendar."Month" = DATE_TRUNC(
+                            'month', bounds.EndDate
+                        )
+                        AND bounds.EndDate <> LAST_DAY(
+                            bounds.EndDate
+                        )
+                    )
+                ) AS IsPartial
+
+            FROM calendar
+            CROSS JOIN bounds
+
+            LEFT JOIN observed
+                ON calendar."Month" = observed."Month"
+
+            ORDER BY calendar."Month"
+        """,
 }
 
 
@@ -248,6 +321,7 @@ REQUIRED_COLUMNS = {
         "Quantity",
         "Price",
     ),
+    "time_series_coverage": ("InvoiceDate",),
 }
 
 def execute_predefined_query(
@@ -758,4 +832,96 @@ def calculate_sql_monthly_metrics(
                 "IsComparable",
             ]
         ].copy(),
+    }
+
+def calculate_sql_time_series_coverage(
+    dataframe: pd.DataFrame,
+) -> dict:
+    """Calculate time series coverage using DuckDB."""
+
+    if not isinstance(dataframe, pd.DataFrame):
+        raise TypeError(
+            "Input must be a pandas DataFrame."
+        )
+
+    if "InvoiceDate" not in dataframe.columns:
+        raise ValueError(
+            "Missing required column: InvoiceDate"
+        )
+
+    prepared_df = dataframe[
+        ["InvoiceDate"]
+    ].copy()
+
+    prepared_df["InvoiceDate"] = (
+        pd.to_datetime(prepared_df["InvoiceDate"])
+        .dt.tz_localize(None)
+    )
+
+    result = execute_predefined_query(
+        prepared_df,
+        "time_series_coverage",
+    )
+
+    if result.empty:
+
+        return {
+            "start_date": None,
+            "end_date": None,
+            "observed_months": 0,
+            "expected_months": 0,
+            "missing_month_count": 0,
+            "missing_months": [],
+            "monthly_coverage_rate": 0.0,
+            "partial_month_count": 0,
+            "partial_months": [],
+        }
+
+    month_labels = (
+        result["Month"].dt.strftime("%Y-%m")
+    )
+
+    missing_months = month_labels[
+        ~result["IsObserved"]
+    ].tolist()
+
+    partial_months = month_labels[
+        result["IsPartial"]
+    ].tolist()
+
+    observed_month_count = int(
+        result["IsObserved"].sum()
+    )
+
+    expected_month_count = len(result)
+
+    coverage_rate = round(
+        observed_month_count
+        / expected_month_count
+        * 100,
+        2,
+    )
+
+    return {
+        "start_date": result.iloc[0][
+            "StartDate"
+        ].strftime("%Y-%m-%d"),
+
+        "end_date": result.iloc[0][
+            "EndDate"
+        ].strftime("%Y-%m-%d"),
+
+        "observed_months": observed_month_count,
+
+        "expected_months": expected_month_count,
+
+        "missing_month_count": len(missing_months),
+
+        "missing_months": missing_months,
+
+        "monthly_coverage_rate": coverage_rate,
+
+        "partial_month_count": len(partial_months),
+
+        "partial_months": partial_months,
     }

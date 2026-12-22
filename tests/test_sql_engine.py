@@ -7,6 +7,7 @@ from backend.analytics import (
     calculate_customer_metrics,
     calculate_daily_metrics,
     calculate_monthly_metrics,
+    calculate_time_series_coverage,
 )
 
 from backend.sql_engine import (
@@ -16,6 +17,7 @@ from backend.sql_engine import (
     calculate_sql_customer_metrics,
     calculate_sql_daily_metrics,
     calculate_sql_monthly_metrics,
+    calculate_sql_time_series_coverage,
 )
 
 from backend.analysis_service import analyze_dataframe_detailed
@@ -1715,3 +1717,207 @@ def test_sql_time_series_analysis_service_parity():
             actual_monthly[key],
             expected_monthly[key],
         )
+
+def test_time_series_coverage_query():
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            "2009-12-15",
+            "2010-02-15",
+            None,
+        ]),
+    })
+
+    result = execute_predefined_query(
+        df,
+        "time_series_coverage",
+    )
+
+    assert result["Month"].dt.strftime(
+        "%Y-%m"
+    ).tolist() == [
+        "2009-12",
+        "2010-01",
+        "2010-02",
+    ]
+
+    assert result["IsObserved"].tolist() == [
+        True,
+        False,
+        True,
+    ]
+
+    assert result["IsPartial"].tolist() == [
+        True,
+        False,
+        True,
+    ]
+
+    assert result.iloc[0]["StartDate"] == pd.Timestamp(
+        "2009-12-15"
+    )
+
+    assert result.iloc[0]["EndDate"] == pd.Timestamp(
+        "2010-02-15"
+    )
+
+@pytest.mark.parametrize(
+    "start_date, end_date, expected_partial",
+    [
+        ("2012-02-01", "2012-02-29", False),
+        ("2012-02-02", "2012-02-29", True),
+        ("2012-02-01", "2012-02-28", True),
+        ("2012-02-02", "2012-02-28", True),
+    ],
+)
+def test_time_series_coverage_boundary_months(
+    start_date,
+    end_date,
+    expected_partial,
+):
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime([
+            start_date,
+            end_date,
+        ]),
+    })
+
+    result = execute_predefined_query(
+        df,
+        "time_series_coverage",
+    )
+
+    assert len(result) == 1
+
+    assert result["IsObserved"].tolist() == [True]
+
+    assert result["IsPartial"].tolist() == [
+        expected_partial
+    ]
+
+@pytest.mark.parametrize(
+    "dates",
+    [[], [None, None]],
+)
+def test_time_series_coverage_query_empty(dates):
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.to_datetime(
+            pd.Series(dates, dtype="object")
+        ),
+    })
+
+    result = execute_predefined_query(
+        df,
+        "time_series_coverage",
+    )
+
+    assert result.empty
+
+    assert result.columns.tolist() == [
+        "Month",
+        "IsObserved",
+        "StartDate",
+        "EndDate",
+        "IsPartial",
+    ]
+
+def test_calculate_sql_time_series_coverage():
+
+    df = pd.DataFrame({
+        "InvoiceDate": [
+            "2009-12-15",
+            "2010-02-15",
+            None,
+        ],
+    })
+
+    result = calculate_sql_time_series_coverage(df)
+
+    assert result == {
+        "start_date": "2009-12-15",
+        "end_date": "2010-02-15",
+        "observed_months": 2,
+        "expected_months": 3,
+        "missing_month_count": 1,
+        "missing_months": ["2010-01"],
+        "monthly_coverage_rate": 66.67,
+        "partial_month_count": 2,
+        "partial_months": [
+            "2009-12",
+            "2010-02",
+        ],
+    }
+
+@pytest.mark.parametrize(
+    "dates",
+    [
+        ["2010-01-01", "2010-02-28"],
+        ["2009-12-15", "2010-02-15"],
+        ["2012-02-01", "2012-02-29"],
+        ["2012-02-02", "2012-02-28"],
+        ["2012-02-02"],
+        [],
+        [None, None],
+        [
+            "2010-02-10",
+            "2010-01-01",
+            "2010-02-10",
+            None,
+        ],
+    ],
+)
+def test_sql_time_series_coverage_parity(dates):
+
+    df = pd.DataFrame({
+        "InvoiceDate": pd.Series(
+            dates,
+            dtype="string",
+        ),
+    })
+
+    original = df.copy(deep=True)
+
+    expected = calculate_time_series_coverage(df)
+
+    actual = calculate_sql_time_series_coverage(df)
+
+    assert actual == expected
+
+    pd.testing.assert_frame_equal(
+        df,
+        original,
+    )
+
+def test_sql_time_series_coverage_invalid_dataframe():
+
+    with pytest.raises(
+        TypeError,
+        match="Input must be a pandas DataFrame",
+    ):
+
+        calculate_sql_time_series_coverage([])
+
+def test_sql_time_series_coverage_missing_column():
+
+    df = pd.DataFrame({
+        "Quantity": [1, 2],
+    })
+
+    with pytest.raises(
+        ValueError,
+        match="Missing required column: InvoiceDate",
+    ):
+
+        calculate_sql_time_series_coverage(df)
+
+def test_sql_time_series_coverage_invalid_date():
+
+    df = pd.DataFrame({
+        "InvoiceDate": ["invalid-date"],
+    })
+
+    with pytest.raises(ValueError):
+
+        calculate_sql_time_series_coverage(df)
