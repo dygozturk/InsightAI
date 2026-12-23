@@ -326,7 +326,11 @@ def test_upload_temporary_file_cleanup(
 
     original_analyze_file = analysis_module.analyze_file
 
-    def tracked_analyze_file(file_path):
+    def tracked_analyze_file(
+        file_path,
+        *,
+        engine: str = "pandas",
+    ):
         captured_paths.append(file_path)
 
         assert file_path.exists()
@@ -338,7 +342,10 @@ def test_upload_temporary_file_cleanup(
         if scenario == "unexpected":
             raise RuntimeError("Unexpected failure")
 
-        return original_analyze_file(file_path)
+        return original_analyze_file(
+            file_path,
+            engine=engine,
+        )
 
     monkeypatch.setattr(
         analysis_module,
@@ -1027,3 +1034,195 @@ def test_upload_conflicting_column_aliases(client):
         response.json()["detail"]
         == "Invalid or unreadable dataset."
     )
+
+@pytest.fixture
+def engine_upload_csv():
+    return (
+        "Invoice,StockCode,Description,Quantity,"
+        "InvoiceDate,Price,Customer ID,Country\n"
+        "001,85048,Kalem,2,2009-12-01,3.5,101,Turkey\n"
+        "001,22041,Defter,1,2009-12-01,5.0,101,Turkey\n"
+        "002,85048,Kalem,4,2009-12-02,3.5,102,France\n"
+    ).encode("utf-8")
+
+@pytest.mark.parametrize(
+    "params,expected_engine",
+    [
+        ({}, "pandas"),
+        ({"engine": "pandas"}, "pandas"),
+        ({"engine": "duckdb"}, "duckdb"),
+    ],
+)
+def test_upload_analytics_engine_selection(
+    engine_upload_csv,
+    monkeypatch,
+    params,
+    expected_engine,
+):
+    captured_engines = []
+
+    original = analysis_module.analyze_file
+
+    def tracked_analyze_file(
+        file_path,
+        *,
+        engine="pandas",
+    ):
+        captured_engines.append(engine)
+
+        return original(
+            file_path,
+            engine=engine,
+        )
+
+    monkeypatch.setattr(
+        analysis_module,
+        "analyze_file",
+        tracked_analyze_file,
+    )
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/analysis/upload",
+            params=params,
+            files={
+                "file": (
+                    "sales.csv",
+                    engine_upload_csv,
+                    "text/csv",
+                )
+            },
+        )
+
+    assert response.status_code == 200
+
+    assert captured_engines == [expected_engine]
+
+def test_upload_analytics_engine_parity(
+    engine_upload_csv,
+):
+    with TestClient(app) as client:
+
+        pandas_response = client.post(
+            "/analysis/upload",
+            params={"engine": "pandas"},
+            files={
+                "file": (
+                    "sales.csv",
+                    engine_upload_csv,
+                    "text/csv",
+                )
+            },
+        )
+
+        duckdb_response = client.post(
+            "/analysis/upload",
+            params={"engine": "duckdb"},
+            files={
+                "file": (
+                    "sales.csv",
+                    engine_upload_csv,
+                    "text/csv",
+                )
+            },
+        )
+
+    assert pandas_response.status_code == 200
+    assert duckdb_response.status_code == 200
+
+    pandas_report = pandas_response.json()
+    duckdb_report = duckdb_response.json()
+
+    for key in (
+        "quality_metrics",
+        "cleaning_metrics",
+        "sales_metrics",
+    ):
+        assert pandas_report[key] == duckdb_report[key]
+
+@pytest.mark.parametrize(
+    "engine",
+    ["invalid", "", "PANDAS"],
+)
+def test_upload_invalid_analytics_engine(
+    engine_upload_csv,
+    monkeypatch,
+    engine,
+):
+    captured_calls = []
+
+    def tracked_analyze_file(*args, **kwargs):
+
+        captured_calls.append(True)
+
+        raise AssertionError(
+            "Analysis must not be executed."
+        )
+
+    monkeypatch.setattr(
+        analysis_module,
+        "analyze_file",
+        tracked_analyze_file,
+    )
+
+    with TestClient(app) as client:
+
+        response = client.post(
+            "/analysis/upload",
+            params={"engine": engine},
+            files={
+                "file": (
+                    "sales.csv",
+                    engine_upload_csv,
+                    "text/csv",
+                )
+            },
+        )
+
+    assert response.status_code == 422
+
+    body = response.json()
+
+    assert set(body) == {"code", "detail"}
+
+    assert isinstance(body["code"], str)
+    assert isinstance(body["detail"], str)
+
+    assert body["code"]
+    assert body["detail"]
+
+    assert captured_calls == []
+
+def test_upload_analytics_engine_openapi():
+
+    with TestClient(app) as client:
+        response = client.get("/openapi.json")
+
+    assert response.status_code == 200
+
+    schema = response.json()
+
+    operation = schema["paths"][
+        "/analysis/upload"
+    ]["post"]
+
+    engine_parameter = next(
+        parameter
+        for parameter in operation["parameters"]
+        if parameter["name"] == "engine"
+    )
+
+    assert engine_parameter["in"] == "query"
+
+    assert engine_parameter["required"] is False
+
+    parameter_schema = engine_parameter["schema"]
+
+    assert parameter_schema["type"] == "string"
+
+    assert set(parameter_schema["enum"]) == {
+        "pandas",
+        "duckdb",
+    }
+
+    assert parameter_schema["default"] == "pandas"

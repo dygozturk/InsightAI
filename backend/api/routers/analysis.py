@@ -1,11 +1,12 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import (
     APIRouter,
     File,
     HTTPException,
+    Query,
     UploadFile,
 )
 
@@ -60,6 +61,10 @@ def upload_analysis(
         UploadFile,
         File(description="CSV or XLSX dataset"),
     ],
+    engine: Annotated[
+        Literal["pandas", "duckdb"],
+        Query(description="Analytics engine"),
+    ] = "pandas",
 ) -> dict[str, Any]:
     """Yuklenen veri dosyasini analiz eder."""
 
@@ -123,7 +128,10 @@ def upload_analysis(
             )
 
         try:
-            report = analyze_file(temp_path)
+            report = analyze_file(
+                temp_path,
+                engine=engine,
+            )
 
         except ValueError as exc:
             raise HTTPException(
