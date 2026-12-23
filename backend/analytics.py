@@ -357,12 +357,22 @@ def calculate_product_rankings(
         ]
     }
 
-def generate_sales_summary(df: pd.DataFrame) -> dict:
+def generate_sales_summary(
+    df: pd.DataFrame,
+    *,
+    engine: str = "pandas",
+) -> dict:
     """
     Temizlenmis satis verilerinden
+    secilen analiz motoru ile
     ozet satis metriklerini olusturur.
     """
-    sales_metrics = calculate_sales_metrics(df)
+
+    from backend.analytics_engine import get_analytics_engine
+
+    selected_engine = get_analytics_engine(engine)
+
+    sales_metrics = selected_engine.sales_metrics(df)
 
     total_revenue = sales_metrics[
         "total_revenue"

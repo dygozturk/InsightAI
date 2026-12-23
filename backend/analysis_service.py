@@ -52,6 +52,7 @@ def analyze_dataframe_detailed(
     df: pd.DataFrame,
     *,
     source: str = "dataframe",
+    engine: str = "pandas",
 ) -> AnalysisResult:
     """
     Merkezi analiz akisini calistirir.
@@ -105,7 +106,10 @@ def analyze_dataframe_detailed(
     # 5. Satis analitigi
     start = perf_counter()
 
-    sales_summary = generate_sales_summary(cleaned_df)
+    sales_summary = generate_sales_summary(
+        cleaned_df,
+        engine=engine,
+    )
 
     analytics_duration = perf_counter() - start
 
@@ -145,6 +149,7 @@ def analyze_dataframe(
     df: pd.DataFrame,
     *,
     source: str = "dataframe",
+    engine: str = "pandas",
 ) -> dict:
     """
     DataFrame uzerinde merkezi analiz akisini calistirir.
@@ -157,6 +162,7 @@ def analyze_dataframe(
     result = analyze_dataframe_detailed(
         df,
         source=source,
+        engine=engine,
     )
 
     return result.report
@@ -169,6 +175,7 @@ def analyze_file(
     nrows: int | None = None,
     encoding: str = "utf-8-sig",
     delimiter: str = ",",
+    engine: str = "pandas",
 ) -> dict:
     """
     CSV veya Excel dosyasini yukleyerek
@@ -190,4 +197,5 @@ def analyze_file(
     return analyze_dataframe(
         df,
         source=Path(file_path).name,
+        engine=engine,
     )
