@@ -342,6 +342,9 @@ def test_cli_missing_dataset(
         ["--sample-size", "1.5"],
         ["--full", "--sample-size", "10"],
         ["--unknown"],
+        ["--engine", "invalid"],
+        ["--engine", ""],
+        ["--engine", "PANDAS"],
     ],
 )
 def test_cli_invalid_arguments(arguments):
@@ -387,6 +390,8 @@ def test_cli_help_argument():
     assert result.returncode == 0
     assert "--sample-size" in result.stdout
     assert "--full" in result.stdout
+    assert "--engine" in result.stdout
+    assert "{pandas,duckdb}" in result.stdout
 
 @pytest.fixture
 def cli_alias_dataset(cli_dataset):
@@ -669,11 +674,38 @@ def test_cli_entrypoint_invalid_sample_size(
     )
 
 @pytest.mark.parametrize(
-    "arguments, expected_mode",
+    "arguments, expected_mode, expected_engine",
     [
-        ([], "Sample (1,000 rows)"),
-        (["--sample-size", "2"], "Sample (2 rows)"),
-        (["--full"], "Full Dataset"),
+        (
+            [],
+            "Sample (1,000 rows)",
+            "pandas",
+        ),
+        (
+            ["--sample-size", "2"],
+            "Sample (2 rows)",
+            "pandas",
+        ),
+        (
+            ["--full"],
+            "Full Dataset",
+            "pandas",
+        ),
+        (
+            ["--engine", "pandas"],
+            "Sample (1,000 rows)",
+            "pandas",
+        ),
+        (
+            ["--sample-size", "2", "--engine", "duckdb"],
+            "Sample (2 rows)",
+            "duckdb",
+        ),
+        (
+            ["--full", "--engine", "duckdb"],
+            "Full Dataset",
+            "duckdb",
+        ),
     ],
 )
 def test_cli_entrypoint_execution_modes(
@@ -681,6 +713,7 @@ def test_cli_entrypoint_execution_modes(
     capsys,
     arguments,
     expected_mode,
+    expected_engine,
 ):
     import runpy
 
@@ -704,4 +737,85 @@ def test_cli_entrypoint_execution_modes(
     output = capsys.readouterr().out
 
     assert expected_mode in output
+
+    assert f"Analiz motoru: {expected_engine}" in output
+
     assert "HATA: Veri dosyasi bulunamadi:" in output
+
+
+@pytest.mark.parametrize(
+    "engine_kwargs,expected_engine",
+    [
+        ({}, "pandas"),
+        ({"engine": "pandas"}, "pandas"),
+        ({"engine": "duckdb"}, "duckdb"),
+    ],
+)
+def test_cli_analytics_engine_selection(
+    cli_dataset,
+    tmp_path,
+    monkeypatch,
+    capsys,
+    engine_kwargs,
+    expected_engine,
+):
+    captured_engines = []
+
+    original = cli_module.analyze_dataframe_detailed
+
+    def tracked_analysis(
+        df,
+        *,
+        source="dataframe",
+        engine="pandas",
+    ):
+        captured_engines.append(engine)
+
+        return original(
+            df,
+            source=source,
+            engine=engine,
+        )
+
+    monkeypatch.setattr(
+        cli_module,
+        "analyze_dataframe_detailed",
+        tracked_analysis,
+    )
+
+    cli_module.main(
+        sample_size=1000,
+        **engine_kwargs,
+    )
+
+    assert captured_engines == [expected_engine]
+
+    output = capsys.readouterr().out
+
+    assert f"Analiz motoru: {expected_engine}" in output
+
+    report_path = (
+        tmp_path
+        / "reports"
+        / "data_quality_report.json"
+    )
+
+    assert report_path.is_file()
+
+    actual = json.loads(
+        report_path.read_text(encoding="utf-8")
+    )
+
+    expected = analyze_file(
+        cli_dataset,
+        sheet_name="Year 2009-2010",
+        nrows=1000,
+        engine="pandas",
+    )
+
+    for section in (
+        "quality_metrics",
+        "cleaning_metrics",
+        "sales_metrics",
+    ):
+        assert actual[section] == expected[section]

@@ -27,7 +27,11 @@ DATA_PATH = BASE_DIR / "data" / "raw" / "online_retail_II.xlsx"
 
 
 
-def main(sample_size=1000):
+def main(
+    sample_size=1000,
+    *,
+    engine: str = "pandas",
+):
     start_time = perf_counter()
 
     print("InsightAI - Veri Kesfi")
@@ -36,6 +40,7 @@ def main(sample_size=1000):
         f"{'Full Dataset' if sample_size is None else f'Sample ({sample_size:,} rows)'}"
     )
     print(f"Pandas surumu: {pd.__version__}")
+    print(f"Analiz motoru: {engine}")
 
     if not DATA_PATH.exists():
         print(f"HATA: Veri dosyasi bulunamadi: {DATA_PATH}")
@@ -82,6 +87,7 @@ def main(sample_size=1000):
     analysis_result = analyze_dataframe_detailed(
         sample_df,
         source=DATA_PATH.name,
+        engine=engine,
     )
 
     sample_df = analysis_result.validated_df
@@ -521,6 +527,13 @@ if __name__ == "__main__":
         help="Analyze the entire worksheet"
     )
 
+    parser.add_argument(
+        "--engine",
+        choices=["pandas", "duckdb"],
+        default="pandas",
+        help="Analytics engine to use",
+    )
+
     args = parser.parse_args()
 
     if args.sample_size <= 0:
@@ -528,4 +541,7 @@ if __name__ == "__main__":
 
     sample_size = None if args.full else args.sample_size
 
-    main(sample_size=sample_size)
+    main(
+        sample_size=sample_size,
+        engine=args.engine,
+    )
