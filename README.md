@@ -4,7 +4,7 @@
 ![Pandas](https://img.shields.io/badge/Pandas-3.1.0-150458?logo=pandas&logoColor=white)
 ![NumPy](https://img.shields.io/badge/NumPy-Data%20Processing-013243?logo=numpy&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-REST%20API-009688?logo=fastapi)
-![Pytest](https://img.shields.io/badge/Tests-1368%20Passed-success?logo=pytest)
+![Pytest](https://img.shields.io/badge/Tests-1548%20Passed-success?logo=pytest)
 ![Statement Coverage](https://img.shields.io/badge/Statement%20Coverage-100%25-success)
 ![Analytics](https://img.shields.io/badge/Analytics-27%20Metrics-blue)
 ![Status](https://img.shields.io/badge/Status-In%20Development-orange)
@@ -23,7 +23,7 @@ Future development will integrate natural-language processing, large language mo
 
 ## Project Highlights
 
-- 1,368 passing automated tests
+- 1,548 passing automated tests
 - 100% measured backend statement coverage (1,204 statements, zero missing)
 - Historical data-layer milestone: 100% measured statement and branch coverage across 10 modules
 - Working FastAPI application with health checks, multipart CSV/XLSX uploads, and structured analytical responses
@@ -64,7 +64,7 @@ The core data processing and retail analytics engine is operational through Pyth
 | Time-series analytics | Implemented |
 | Growth reliability assessment | Implemented |
 | JSON report generation | Implemented |
-| Automated testing | 1,368 passing tests |
+| Automated testing | 1,548 passing tests |
 | Backend statement coverage | 100% (1,204 measured statements; none missing) |
 | Data-layer branch coverage | 100% at the December 16 historical milestone; current API branch coverage not yet reported |
 | Retail schema mapping | Implemented and validated |
@@ -80,7 +80,7 @@ The core data processing and retail analytics engine is operational through Pyth
 | Standardized API error handling | Implemented and tested |
 | API request-size protection | Implemented and tested |
 | OpenAPI and Swagger documentation | Available locally |
-| SQL analytics engine | Planned |
+| SQL analytics engine | Completed |
 | Interactive dashboard | Planned |
 | AI-powered analytical explanations | Planned |
 
@@ -813,6 +813,38 @@ Non-product transaction codes are excluded from product rankings without removin
 **Total structured sales metrics: 27**
 
 The structured summary includes scalar metrics, analytical tables, and nested coverage information.
+
+### Dual Analytics Engine
+
+InsightAI supports interchangeable Pandas and DuckDB
+analytics engines across its analysis service, REST API
+and CLI.
+
+Pandas is the default engine, while DuckDB provides
+an alternative SQL-based analytics implementation.
+
+### CLI Usage
+
+```bash
+python -m backend.data_exploration --sample-size 1000 --engine pandas
+python -m backend.data_exploration --sample-size 1000 --engine duckdb
+```
+
+### API Usage
+
+- `POST /analysis/upload?engine=pandas`
+- `POST /analysis/upload?engine=duckdb`
+
+### Performance Benchmark
+
+Both engines were evaluated on six dataset sizes,
+including the complete worksheet containing 525,461
+raw records.
+
+All report parity checks passed.
+
+See the [Analytics Engine Benchmark](docs/analytics_benchmark.md)
+for methodology, hardware specifications and detailed results.
 
 ---
 
