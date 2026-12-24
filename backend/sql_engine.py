@@ -7,6 +7,10 @@ from backend.analytics import (
     detect_partial_boundary_months,
 )
 
+from backend.query_plan import QueryPlan
+
+from backend.query_builder import build_query
+
 PREDEFINED_QUERIES = {
     "row_count": """
         SELECT COUNT(*) AS row_count
@@ -324,39 +328,106 @@ REQUIRED_COLUMNS = {
     "time_series_coverage": ("InvoiceDate",),
 }
 
+def _validate_dataframe(
+    dataframe: pd.DataFrame,
+) -> None:
+    """Validate SQL query input."""
+
+    if not isinstance(dataframe, pd.DataFrame):
+        raise TypeError(
+            "Input must be a pandas DataFrame."
+        )
+
+    if len(dataframe.columns) == 0:
+        raise ValueError(
+            "DataFrame must contain columns."
+        )
+
+
+def _validate_required_columns(
+    dataframe: pd.DataFrame,
+    required_columns: tuple[str, ...],
+) -> None:
+    """Validate columns required by a query."""
+
+    for column in required_columns:
+        if column not in dataframe.columns:
+            raise ValueError(
+                f"Required column is missing: {column}."
+            )
+
+
+def _execute_dataframe_query(
+    dataframe: pd.DataFrame,
+    sql: str,
+    parameters: tuple[str | int, ...] = (),
+) -> pd.DataFrame:
+    """Execute an internally approved query."""
+
+    with duckdb.connect(
+        ":memory:",
+        config={"enable_external_access": False},
+    ) as connection:
+
+        connection.register("sales", dataframe)
+
+        result = connection.execute(
+            sql,
+            list(parameters),
+        ).df()
+
+    return result
+
+
 def execute_predefined_query(
     dataframe: pd.DataFrame,
     query_name: str,
 ) -> pd.DataFrame:
     """Execute an approved SQL query against a DataFrame."""
 
-    if not isinstance(dataframe, pd.DataFrame):
-        raise TypeError("Input must be a pandas DataFrame.")
-
-    if len(dataframe.columns) == 0:
-        raise ValueError("DataFrame must contain columns.")
+    _validate_dataframe(dataframe)
 
     if not isinstance(query_name, str):
-        raise TypeError("Query name must be a string.")
+        raise TypeError(
+            "Query name must be a string."
+        )
 
     if query_name not in PREDEFINED_QUERIES:
-        raise ValueError("Unsupported query name.")
+        raise ValueError(
+            "Unsupported query name."
+        )
 
-    for column in REQUIRED_COLUMNS[query_name]:
-        if column not in dataframe.columns:
-            raise ValueError(
-                f"Required column is missing: {column}."
-            )
+    _validate_required_columns(
+        dataframe,
+        REQUIRED_COLUMNS[query_name],
+    )
 
-    with duckdb.connect(":memory:") as connection:
-        connection.register("sales", dataframe)
+    return _execute_dataframe_query(
+        dataframe,
+        PREDEFINED_QUERIES[query_name],
+    )
 
-        result = connection.execute(
-            PREDEFINED_QUERIES[query_name]
-        ).df()
 
-    return result
+def execute_query_plan(
+    dataframe: pd.DataFrame,
+    plan: QueryPlan,
+) -> pd.DataFrame:
+    """Execute a validated analytical query plan."""
 
+    _validate_dataframe(dataframe)
+
+    compiled = build_query(plan)
+
+    _validate_required_columns(
+        dataframe,
+        compiled.required_columns,
+    )
+
+    return _execute_dataframe_query(
+        dataframe,
+        compiled.sql,
+        compiled.parameters,
+    )
 
 def calculate_sql_sales_metrics(
     dataframe: pd.DataFrame,
