@@ -7,7 +7,17 @@ from backend.api.main import app
 from backend.api import middleware as middleware_module
 
 
-def test_upload_request_exceeds_limit(monkeypatch):
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/analysis/upload",
+        "/analysis/query",
+    ],
+)
+def test_upload_request_exceeds_limit(
+    monkeypatch,
+    path,
+):
     monkeypatch.setattr(
         middleware_module,
         "MAX_REQUEST_SIZE_BYTES",
@@ -16,7 +26,7 @@ def test_upload_request_exceeds_limit(monkeypatch):
 
     with TestClient(app) as client:
         response = client.post(
-            "/analysis/upload",
+            path,
             files={
                 "file": (
                     "sample.csv",
@@ -79,7 +89,13 @@ def test_health_bypasses_upload_size_limit(monkeypatch):
 
     assert response.status_code == 200
 
-def run_asgi_request(headers, chunks, disconnect_early=False):
+def _run_asgi_request(
+    headers,
+    chunks,
+    disconnect_early=False,
+    *,
+    path="/analysis/upload",
+):
     messages = []
     app_calls = []
 
@@ -132,7 +148,7 @@ def run_asgi_request(headers, chunks, disconnect_early=False):
     scope = {
         "type": "http",
         "method": "POST",
-        "path": "/analysis/upload",
+        "path": path,
         "headers": headers,
     }
 
@@ -144,8 +160,32 @@ def run_asgi_request(headers, chunks, disconnect_early=False):
 
     return messages, app_calls
 
+@pytest.fixture(
+    params=[
+        "/analysis/upload",
+        "/analysis/query",
+    ],
+)
+def run_asgi_request(request):
+    def run(
+        headers,
+        chunks,
+        disconnect_early=False,
+    ):
+        return _run_asgi_request(
+            headers,
+            chunks,
+            disconnect_early,
+            path=request.param,
+        )
+
+    return run
+
 @pytest.mark.parametrize("invalid_length", [b"abc", b"-1"])
-def test_middleware_invalid_content_length(invalid_length):
+def test_middleware_invalid_content_length(
+    invalid_length,
+    run_asgi_request,
+):
     messages, app_calls = run_asgi_request(
         headers=[(b"content-length", invalid_length)],
         chunks=[b"test"],
@@ -157,6 +197,7 @@ def test_middleware_invalid_content_length(invalid_length):
 
 def test_middleware_oversized_body_without_content_length(
     monkeypatch,
+    run_asgi_request,
 ):
     monkeypatch.setattr(
         middleware_module,
@@ -173,7 +214,10 @@ def test_middleware_oversized_body_without_content_length(
     assert app_calls == []
 
 
-def test_middleware_underreported_content_length(monkeypatch):
+def test_middleware_underreported_content_length(
+    monkeypatch,
+    run_asgi_request,
+):
     monkeypatch.setattr(
         middleware_module,
         "MAX_REQUEST_SIZE_BYTES",
@@ -188,7 +232,10 @@ def test_middleware_underreported_content_length(monkeypatch):
     assert messages[0]["status"] == 413
     assert app_calls == []
 
-def test_middleware_exact_size_limit(monkeypatch):
+def test_middleware_exact_size_limit(
+    monkeypatch,
+    run_asgi_request,
+):
     monkeypatch.setattr(
         middleware_module,
         "MAX_REQUEST_SIZE_BYTES",
@@ -220,7 +267,9 @@ def test_middleware_exact_size_limit(monkeypatch):
     ]
 
 
-def test_middleware_empty_body():
+def test_middleware_empty_body(
+    run_asgi_request,
+):
     messages, app_calls = run_asgi_request(
         headers=[(b"content-length", b"0")],
         chunks=[b""],
@@ -231,7 +280,9 @@ def test_middleware_empty_body():
     assert app_calls == [[b""]]
 
 
-def test_middleware_client_disconnect():
+def test_middleware_client_disconnect(
+    run_asgi_request,
+):
     messages, app_calls = run_asgi_request(
         headers=[],
         chunks=[b"12345"],
@@ -272,6 +323,7 @@ def test_middleware_bypasses_other_requests(
 
 def test_middleware_valid_body_without_content_length(
     monkeypatch,
+    run_asgi_request,
 ):
     monkeypatch.setattr(
         middleware_module,

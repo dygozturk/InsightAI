@@ -52,7 +52,10 @@ class RequestSizeMiddleware:
         if (
             scope["type"] != "http"
             or scope.get("method") != "POST"
-            or scope.get("path") != "/analysis/upload"
+            or scope.get("path") not in {
+                "/analysis/upload",
+                "/analysis/query",
+            }
         ):
             await self.app(scope, receive, send)
             return

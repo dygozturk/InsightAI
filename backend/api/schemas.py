@@ -5,8 +5,14 @@ from pydantic import (
     ConfigDict,
     Field,
     FiniteFloat,
+    model_validator,
 )
 
+from backend.query_plan import (
+    Dimension,
+    Metric,
+    QueryPlan,
+)
 
 class HealthResponse(BaseModel):
     """Health endpoint yanit modelini tanimlar."""
@@ -219,3 +225,106 @@ class ErrorResponse(BaseModel):
 
     code: str = Field(min_length=1)
     detail: str = Field(min_length=1)
+
+QueryColumn = Metric | Dimension
+
+QueryValue = str | int | float | None
+
+
+class QueryResponseMetadata(BaseModel):
+    """Metadata for an analytical query response."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+    )
+
+    source: str = Field(min_length=1)
+
+    raw_rows: MetricCount
+    cleaned_rows: MetricCount
+    result_rows: MetricCount
+
+
+class QueryResponse(BaseModel):
+    """Structured analytical query response."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        strict=True,
+        allow_inf_nan=False,
+    )
+
+    metadata: QueryResponseMetadata
+
+    query_plan: QueryPlan
+
+    columns: list[QueryColumn]
+
+    rows: list[dict[QueryColumn, QueryValue]]
+
+    @model_validator(mode="after")
+    def validate_result(self) -> "QueryResponse":
+
+        expected_columns = [
+            self.query_plan.metric
+        ]
+
+        if self.query_plan.group_by is not None:
+            expected_columns.insert(
+                0,
+                self.query_plan.group_by,
+            )
+
+        if self.columns != expected_columns:
+            raise ValueError(
+                "Result columns do not match query plan."
+            )
+
+        if (
+            self.metadata.cleaned_rows
+            > self.metadata.raw_rows
+        ):
+            raise ValueError(
+                "Cleaned rows exceed raw rows."
+            )
+
+        if self.metadata.result_rows != len(self.rows):
+            raise ValueError(
+                "Result row count mismatch."
+            )
+
+        if len(self.rows) > self.query_plan.limit:
+            raise ValueError(
+                "Result exceeds query limit."
+            )
+
+        for row in self.rows:
+            if set(row) != set(self.columns):
+                raise ValueError(
+                    "Result row columns mismatch."
+                )
+
+            metric_value = row[
+                self.query_plan.metric
+            ]
+
+            if type(metric_value) not in (int, float):
+                raise ValueError(
+                    "Metric value must be numeric."
+                )
+
+            if self.query_plan.group_by is not None:
+                dimension_value = row[
+                    self.query_plan.group_by
+                ]
+
+                if type(dimension_value) not in (
+                    str,
+                    type(None),
+                ):
+                    raise ValueError(
+                        "Dimension value must be text or null."
+                    )
+
+        return self
