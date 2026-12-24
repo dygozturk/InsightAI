@@ -5,7 +5,7 @@
 ![DuckDB](https://img.shields.io/badge/DuckDB-2.0.1-FFF000?logo=duckdb&logoColor=black)
 ![NumPy](https://img.shields.io/badge/NumPy-Data%20Processing-013243?logo=numpy&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-REST%20API-009688?logo=fastapi)
-![Pytest](https://img.shields.io/badge/Tests-1548%20Passed-success?logo=pytest)
+![Pytest](https://img.shields.io/badge/Tests-1749%20Passed-success?logo=pytest)
 ![Statement Coverage](https://img.shields.io/badge/Statement%20Coverage-100%25-success)
 ![Branch Coverage](https://img.shields.io/badge/Branch%20Coverage-100%25-success)
 ![Analytics](https://img.shields.io/badge/Analytics-27%20Metrics-blue)
@@ -19,20 +19,23 @@ The long-term goal is to enable users to explore datasets, monitor business perf
 
 The project currently provides a reliable retail analytics foundation and a working local REST API. Its modular architecture integrates automated data quality assessment, data cleaning, business KPI calculation, structured reporting, performance optimization, typed API responses, standardized error handling, request-size protection, and comprehensive automated testing.
 
-Selectable Pandas and DuckDB analytics engines are now integrated into the Analysis Service, CLI and REST API. Future development will extend SQL access through validated read-only query workflows and add interactive dashboards, natural-language processing, and large language models (LLMs).
+Selectable Pandas and DuckDB analytics engines are integrated into the Analysis Service, CLI and REST API. A separate structured query workflow now validates typed query plans, compiles allowlisted parameterized SELECT queries, and executes them over cleaned retail data through DuckDB. Interactive dashboards, natural-language processing and large language models (LLMs) remain future development phases.
 
 ---
 
 ## Project Highlights
 
-- 1,548 passing automated tests
-- 100% measured backend statement and branch coverage (1,389 statements and 386 branches; zero missing statements and zero partial branches)
+- 1,749 passing automated tests
+- 100% measured backend statement and branch coverage (1,546 statements and 420 branches; zero missing statements and zero partial branches)
 - Historical data-layer milestone: 100% measured statement and branch coverage across 10 modules
 - Selectable Pandas (default) and DuckDB engines across Python, CLI and REST API
 - Six benchmark sizes from 1,000 to 525,461 raw rows; analytical report parity passed in all six cases
 - Working FastAPI application with health checks, multipart CSV/XLSX uploads, and structured analytical responses
 - Pydantic response schemas, standardized JSON errors, and interactive OpenAPI documentation
-- Upload-request size guard implemented as pure ASGI middleware
+- Structured analytical query API with four metrics, two grouping dimensions, filters, sorting and bounded result limits
+- Strict query-plan validation, allowlisted SQL generation, parameter binding and disabled DuckDB external access
+- Real-data API parity: 10,000 raw rows, 9,703 cleaned rows, matching sales totals
+- Request-size guard for both upload analysis and query endpoints, implemented as pure ASGI middleware
 - Automatic retail schema mapping with English and Turkish column aliases
 - Identifier preservation during CSV and Excel loading
 - 27 structured analytical output fields
@@ -51,7 +54,7 @@ Selectable Pandas and DuckDB analytics engines are now integrated into the Analy
 
 ## Current Project Status
 
-The core retail data pipeline is operational through Python, the CLI and the local REST API, with selectable Pandas and DuckDB analytics engines. Built-in SQL analytics and engine benchmarking are implemented and tested. The API and SQL phase remains in progress for read-only query-plan validation, any additional query endpoints, and final integration and security checks.
+The core retail data pipeline is operational through Python, the CLI and the local REST API, with selectable Pandas and DuckDB analytics engines. The Phase 5 API and SQL integration milestone is complete for the current local retail scope: built-in analytics, benchmarking, validated structured queries, the query service, a dedicated query endpoint, regression tests and real-data API parity checks. This milestone does not establish production readiness, arbitrary SQL support or natural-language querying.
 
 | Component | Status |
 |---|---|
@@ -68,9 +71,9 @@ The core retail data pipeline is operational through Python, the CLI and the loc
 | Time-series analytics | Implemented |
 | Growth reliability assessment | Implemented |
 | JSON report generation | Implemented |
-| Automated testing | 1,548 passing tests |
-| Backend statement coverage | 100% (1,389 measured statements; none missing) |
-| Backend branch coverage | 100% (386 measured branches; zero partial branches) |
+| Automated testing | 1,749 passing tests |
+| Backend statement coverage | 100% (1,546 measured statements; none missing) |
+| Backend branch coverage | 100% (420 measured branches; zero partial branches) |
 | Retail schema mapping | Implemented and validated |
 | Alias-aware identifier loading | Implemented and validated |
 | Full first-worksheet validation | Completed |
@@ -78,7 +81,7 @@ The core retail data pipeline is operational through Python, the CLI and the loc
 | Analysis Service | Implemented and validated |
 | CLI service integration | Implemented and validated |
 | Data layer final validation | Completed for current retail scope |
-| REST API | Implemented locally; API and SQL phase in progress |
+| REST API | Implemented and validated for current local retail scope |
 | File upload and analysis endpoint | Implemented and tested |
 | Pydantic response schemas | Implemented and tested |
 | Standardized API error handling | Implemented and tested |
@@ -87,12 +90,16 @@ The core retail data pipeline is operational through Python, the CLI and the loc
 | DuckDB SQL analytics engine | Implemented and tested for built-in retail metrics |
 | Selectable analytics engines | Implemented in Analysis Service, REST API and CLI |
 | Engine performance benchmark | Completed for six dataset sizes; parity passed |
-| Read-only SQL and structured query-plan validation | Planned |
-| Additional SQL query endpoints | Planned as required |
+| Structured query-plan validation | Implemented and tested |
+| Parameterized, allowlisted query builder and DuckDB executor | Implemented and tested |
+| Retail Query Service and query response schemas | Implemented and tested |
+| Structured query API | Implemented and verified through Swagger and automated integration tests |
+| Real-data API parity | Passed on a 10,000-row CSV sample derived from the first worksheet |
+| Phase 5 — API and SQL integration | Completed for current local retail scope |
 | Interactive dashboard | Planned |
 | AI-powered analytical explanations | Planned |
 
-**Last updated:** December 24, 2026 (latest verified test run: December 23, 2026)
+**Last updated:** December 25, 2026 (latest verified local test run: December 25, 2026; December 24–25 development session)
 
 ---
 
@@ -213,16 +220,31 @@ Transactions are classified into three categories:
 - FastAPI application with separate system and analysis routers
 - Health endpoint for local service verification
 - Multipart CSV and XLSX file uploads
-- Reuse of the central Analysis Service rather than duplicating analytical logic
+- Separate Analysis Service and Query Service workflows that reuse the retail data pipeline
 - Typed Pydantic response schemas and generated OpenAPI documentation
 - Consistent JSON error responses and documented HTTP status codes
 - Temporary upload file cleanup, including tested failure paths
-- Endpoint-scoped ASGI middleware that checks declared and actual request sizes
+- Endpoint-scoped ASGI middleware that checks declared and actual request sizes for both analytical POST endpoints
 - Bounded in-memory spooling with temporary-file rollover for larger request bodies
 - Replayed request-body chunks preserve data integrity for downstream processing
 - Automated API, schema, error-handling, and request-limit regression tests
 
-### 10. Software Quality
+### 10. Validated Structured Query Engine
+
+- Strict, immutable Pydantic query plans with allowlisted metrics and dimensions
+- Four metrics: row count, total revenue, distinct orders and total units sold
+- Optional grouping by country or stock code, exact-match filters, sorting and a bounded result limit
+- SQL generated internally from fixed expressions and bound filter/limit parameters; no raw SQL input field
+- In-memory DuckDB execution with external access disabled
+- Required-column validation and input DataFrame preservation
+- Dedicated Query Service that reuses retail validation, transaction classification and cleaning without generating the full analytical report
+- Typed query responses with metadata, plan, columns and rows
+- Multipart query endpoint with validated JSON plan, request protection and temporary-file cleanup
+- Automated tests, manual Swagger verification and real-data API parity checks
+
+See [Structured Query Engine](docs/query_engine.md) for the query contract, architecture, examples, validation results and scope.
+
+### 11. Software Quality
 
 - Modular and reusable functions
 - Type hints and function documentation
@@ -269,7 +291,29 @@ flowchart TD
 
 The modular design separates data loading, validation, preprocessing, analytical calculations, and reporting responsibilities.
 
-This structure supports maintainability, testability, performance optimization, the current REST API and DuckDB analytics integration, and future query, dashboard, and AI components.
+This structure supports maintainability, testability, performance optimization, the current REST API and DuckDB analytics integration, the separate structured query workflow, and future dashboard and AI components.
+
+### Structured Query Architecture
+
+```mermaid
+flowchart TD
+    A[CSV or XLSX + JSON Query Plan] --> B[ASGI Request Size Middleware]
+    B --> C[FastAPI Query Endpoint]
+    C --> D[Validate QueryPlan]
+    C --> E[Temporary Dataset File]
+    D --> F[Query Service]
+    E --> F
+    F --> G[Load, Validate, Classify and Clean Retail Data]
+    D --> H[Allowlisted Query Builder]
+    H --> I[SQL + Bound Parameters + Required Columns]
+    G --> J[In-memory DuckDB Executor]
+    I --> J
+    J --> K[Query Result Serialization]
+    K --> L[QueryResponse Validation]
+    L --> M[HTTP JSON Response]
+```
+
+The query path is separate from complete report generation. The executor runs generated SELECT statements over the registered cleaned DataFrame; the user specifies analytical intent through a strict plan rather than sending SQL text.
 
 ### Optimized Analytics Architecture
 
@@ -389,7 +433,7 @@ These are individual local observations, not controlled benchmarks. Service time
 
 ## REST API
 
-InsightAI exposes local HTTP interfaces through `backend.api.main:app`. The API uses the existing Analysis Service, which keeps HTTP handling separate from business calculations.
+InsightAI exposes local HTTP interfaces through `backend.api.main:app`. Full analytical reports use the Analysis Service; structured analytical requests use the Query Service. Both keep HTTP handling separate from the retail data pipeline and calculations.
 
 ### Run the API
 
@@ -405,6 +449,7 @@ The development server is available locally at `http://127.0.0.1:8000`. The relo
 |---|---|---|
 | GET | `/health` | Check service availability |
 | POST | `/analysis/upload` | Upload a CSV or XLSX dataset and return an analytical JSON report; optional engine query parameter (`pandas` or `duckdb`) |
+| POST | `/analysis/query` | Upload a CSV or XLSX file and run a validated JSON query plan using DuckDB |
 | GET | `/docs` | Interactive Swagger UI |
 | GET | `/openapi.json` | Machine-readable API specification |
 
@@ -472,19 +517,65 @@ The three-row sample was successfully analyzed through Swagger UI on December 17
 
 The full response contains additional metrics. The example demonstrates analytical correctness for a small known dataset; it is not a scalability benchmark.
 
+### Run a Structured Analytical Query
+
+Open `http://127.0.0.1:8000/docs`, expand **POST /analysis/query**, choose **Try it out**, upload a CSV or XLSX file and enter a JSON object in the required `plan` form field.
+
+The request contains `file` and `plan` as multipart form fields. The plan is JSON text, not an SQL statement or a standalone JSON request body. Example:
+
+```json
+{
+  "metric": "total_revenue",
+  "group_by": "country",
+  "sort_direction": "desc",
+  "limit": 5
+}
+```
+
+| Plan field | Allowed values / constraints |
+|---|---|
+| `metric` | Required: `row_count`, `total_revenue`, `total_orders`, `total_units_sold` |
+| `group_by` | `country`, `stock_code` or null (default) |
+| `filters.country` | Optional exact-match country string |
+| `filters.stock_code` | Optional exact-match stock-code string |
+| `sort_direction` | `asc` or `desc` (default) |
+| `limit` | Integer 1–1,000; default 100 |
+
+Filter strings are stripped and constrained to 1–200 characters when supplied. Unknown fields, unsupported values and invalid types are rejected. The API plan text is limited to 8,192 characters.
+
+With the three-row `sample.csv` above, the grouped revenue query produces France = 14 and United Kingdom = 12, in descending order. A separate three-row Swagger fixture using Turkey instead of United Kingdom was manually verified with France = 14 and Turkey = 12 (HTTP 200); an exact Turkey filter returned 12. The four top-level response fields are:
+
+| Field | Purpose |
+|---|---|
+| `metadata` | Original source filename, raw/cleaned dataset rows, returned result rows |
+| `query_plan` | Validated plan including defaults |
+| `columns` | Ordered output column names |
+| `rows` | JSON-compatible analytical result records |
+
+An invalid plan with an unsupported metric was manually verified with HTTP 422:
+
+```json
+{
+  "code": "unprocessable_entity",
+  "detail": "Invalid query plan."
+}
+```
+
+The query endpoint always uses the structured DuckDB path; the engine selector on the full-report upload endpoint continues to support Pandas (default) and DuckDB. See [Structured Query Engine](docs/query_engine.md) for additional examples and real-data validation.
+
 ### Response Validation and Error Handling
 
 Pydantic schemas document and validate the API response structure. Shared error handling provides JSON with a machine-readable `code` and a human-readable `detail`.
 
 | HTTP status | Meaning for this API |
 |---|---|
-| 200 | Successful health check or analysis |
+| 200 | Successful health check, report analysis or structured query |
 | 400 | Invalid filename, empty upload, or invalid request length declaration |
 | 404 | Unknown endpoint |
 | 405 | HTTP method not allowed |
 | 413 | Upload or request exceeds its configured size limit |
 | 415 | Unsupported file format |
-| 422 | Invalid request or dataset |
+| 422 | Invalid request, query plan or dataset |
 | 500 | Internal server error |
 
 The following response was manually verified by uploading a `.txt` file on December 20, 2026 (HTTP 415):
@@ -496,11 +587,11 @@ The following response was manually verified by uploading a `.txt` file on Decem
 }
 ```
 
-The HTTP status and error schema are exposed in OpenAPI for the documented upload error cases. Unexpected server errors are handled separately from invalid client input.
+The HTTP status and error schema are exposed in OpenAPI for the documented report-upload and query error cases. Unexpected server errors are handled separately from invalid client input.
 
 ### ASGI Request-Size Protection
 
-`backend/api/middleware.py` implements `RequestSizeMiddleware`, registered using `app.add_middleware(RequestSizeMiddleware)`. It applies to HTTP POST requests targeting `/analysis/upload`.
+`backend/api/middleware.py` implements `RequestSizeMiddleware`, registered using `app.add_middleware(RequestSizeMiddleware)`. It applies to HTTP POST requests targeting `/analysis/upload` or `/analysis/query`.
 
 - The request limit is derived from `MAX_FILE_SIZE_BYTES` plus 1 MiB of multipart overhead. This is a total request-body limit, distinct from the file-level validation limit.
 - An invalid or negative Content-Length is rejected with HTTP 400; a declared size over the request limit is rejected with HTTP 413.
@@ -558,13 +649,13 @@ The full run retained 504,730 of 525,461 records. These checks compare reports a
 |---|---|
 | Python 3.12.1 | Core programming language |
 | Pandas 3.1.0 | Data manipulation and default analytics engine |
-| DuckDB 2.0.1 | Alternative SQL-based retail analytics engine |
+| DuckDB 2.0.1 | Alternative SQL-based retail analytics engine and structured query executor |
 | NumPy | Numerical operations and transaction classification |
 | OpenPyXL | Excel file processing |
 | FastAPI | REST endpoints, routing and OpenAPI generation |
 | Starlette / ASGI | Request middleware and HTTP handling |
 | Uvicorn | Local ASGI development server |
-| Pydantic | Typed API response and error schemas |
+| Pydantic | Strict query-plan models, typed API query/report responses and error schemas |
 | python-multipart | Multipart file upload parsing |
 | httpx2 / TestClient | HTTP API integration testing |
 | Pytest 9.2.0 | Automated software testing |
@@ -616,6 +707,9 @@ InsightAI/
 │   ├── analytics.py
 │   ├── analytics_engine.py
 │   ├── sql_engine.py
+│   ├── query_plan.py
+│   ├── query_builder.py
+│   ├── query_service.py
 │   ├── analytics_benchmark.py
 │   └── report_generator.py
 │
@@ -634,6 +728,10 @@ InsightAI/
 │   ├── test_analytics.py
 │   ├── test_analytics_engine.py
 │   ├── test_sql_engine.py
+│   ├── test_query_plan.py
+│   ├── test_query_builder.py
+│   ├── test_query_executor.py
+│   ├── test_query_service.py
 │   ├── test_analytics_benchmark.py
 │   ├── test_analysis_service.py
 │   ├── test_data_exploration.py
@@ -646,6 +744,8 @@ InsightAI/
 │   ├── test_api.py
 │   ├── test_api_schemas.py
 │   ├── test_api_upload.py
+│   ├── test_api_query.py
+│   ├── test_api_query_schemas.py
 │   ├── test_api_analysis_schemas.py
 │   ├── test_api_errors.py
 │   └── test_api_request_limits.py
@@ -653,7 +753,8 @@ InsightAI/
 ├── htmlcov/  # Generated locally
 ├── .coverage  # Generated locally
 ├── docs/
-│   └── analytics_benchmark.md
+│   ├── analytics_benchmark.md
+│   └── query_engine.md
 ├── requirements.txt
 ├── requirements-dev.txt
 ├── .gitignore
@@ -676,15 +777,18 @@ The raw dataset, generated reports, profiling files, `.coverage` and `htmlcov/` 
 | `data_pipeline.py` | Cleaning pipeline orchestration and summaries |
 | `analytics.py` | Sales, customer, product, and time-series analytics; selectable summary engine |
 | `analytics_engine.py` | Analytics engine interface and selection |
-| `sql_engine.py` | DuckDB implementations of built-in retail analytical calculations |
+| `sql_engine.py` | Built-in DuckDB queries and internally compiled structured-query execution |
+| `query_plan.py` | Strict metric, dimension, filter, sorting and result-limit validation |
+| `query_builder.py` | Allowlisted SELECT compilation, bound parameters and required columns |
+| `query_service.py` | Retail query preprocessing, execution and JSON-compatible result construction |
 | `analytics_benchmark.py` | Repeated engine timing and report parity checks |
 | `report_generator.py` | Structured JSON report generation |
 | `api/main.py` | FastAPI application, router and middleware registration, error-handler setup |
-| `api/schemas.py` | API response and error models |
+| `api/schemas.py` | Typed report/query response and error models |
 | `api/errors.py` | Centralized API error handling |
 | `api/middleware.py` | Endpoint-specific request-size checks and body replay |
 | `api/routers/system.py` | Health check endpoint |
-| `api/routers/analysis.py` | File upload, analysis orchestration and HTTP response handling |
+| `api/routers/analysis.py` | Shared temporary uploads, report/query orchestration and HTTP response handling |
 
 ---
 
@@ -874,6 +978,21 @@ Both engines were evaluated on six dataset sizes, including the complete first w
 All six report parity checks passed. Pandas had the lower observed median at each tested size; this is a local, workload-specific result, not a universal performance claim. The default remains Pandas.
 
 See the [Analytics Engine Benchmark](docs/analytics_benchmark.md) for methodology, hardware specifications, minimum and maximum timings, and detailed results.
+
+### Real-Data Structured Query API Parity
+
+On December 25, 2026 (local time), the first 10,000 records from the 2009–2010 worksheet were exported in memory to CSV and submitted to both the default Pandas report endpoint and the structured DuckDB query endpoint through FastAPI TestClient.
+
+| Measurement | Pandas report | DuckDB query | Result |
+|---|---:|---:|---|
+| Total revenue | 200,614.62 | 200,614.620000000055 | PASS (within tolerance) |
+| Total distinct orders | 365 | 365 | PASS |
+| Total units sold | 111,088 | 111,088.0 | PASS |
+| Query row count vs query metadata | — | 9,703 | PASS |
+
+The dataset contained 10,000 raw rows and 9,703 cleaned rows (97.03% retention). The returned query metadata recorded one result row for the ungrouped row-count query. Revenue comparison used relative tolerance 1e-9 and absolute tolerance 0.01; the remaining metrics matched numerically. Every API request in the check returned HTTP 200.
+
+This check compares the two API calculation paths for three aggregate metrics and verifies row count against the query's metadata. It is not a full-workbook upload, load test or exhaustive parity test of all possible structured plans. The full-report benchmark above remains a separate measurement.
 
 ---
 
@@ -1290,7 +1409,7 @@ reports/data_quality_report_full.json
 
 Automated testing is a core part of the development process.
 
-The latest verified run on December 23, 2026 reports **1,548 passing automated tests** and **100% measured backend statement and branch coverage** (1,389 statements, zero missing; 386 branches, zero partial). The measurement includes the current API, SQL engine, engine selector and benchmark module.
+The latest verified local run on December 25, 2026 reports **1,749 passing automated tests** and **100% measured backend statement and branch coverage** (1,546 statements, zero missing; 420 branches, zero partial). The measurement includes the API, built-in SQL analytics, engine selector, benchmark, query plan, query builder, query executor and query service.
 
 ### Testing Progress
 
@@ -1316,6 +1435,9 @@ The latest verified run on December 23, 2026 reports **1,548 passing automated t
 | December 23, 2026 — API engine selection | 1,528 |
 | December 23, 2026 — CLI engine selection | 1,537 |
 | December 23, 2026 — Analytics engine benchmarking | 1,548 |
+| December 24–25, 2026 — Query plan, builder and executor | 1,654 |
+| December 24–25, 2026 — Query Service integration | 1,680 |
+| December 25, 2026 — Query API, schemas and request protection | 1,749 |
 
 ### Testing Coverage Areas
 
@@ -1378,6 +1500,14 @@ The latest verified run on December 23, 2026 reports **1,548 passing automated t
 - Engine propagation through Analysis Service, API and CLI
 - OpenAPI engine query-parameter validation
 - Repeated benchmark timing statistics and report parity checks
+- Strict query-plan validation, field constraints and rejection of unsupported fields
+- Allowlisted query compilation, bound parameters, required columns, stable sorting and result limits
+- Structured DuckDB query results, filtering, grouping, input integrity and external-access configuration
+- Query Service data preprocessing, CSV/XLSX handling and JSON-compatible output
+- Query response structure, metadata consistency, expected columns, limit and row value types
+- Query API multipart integration, plan errors and response validation
+- Temporary-file cleanup and generic unexpected-error responses for the query endpoint
+- Request-size regression tests across both analytical POST routes
 
 Parameterized tests are used to validate multiple input scenarios while minimizing duplicated test code.
 
@@ -1404,7 +1534,7 @@ Passing tests do not imply 100% code coverage.
 
 The schema integration milestone added 172 passing tests to the earlier 859-test baseline.
 
-### Latest Verified Test Result — December 23, 2026
+### Latest Verified Test Result — December 25, 2026
 
 ```bash
 python -m pytest tests/ -q --cov=backend --cov-branch --cov-report=term-missing
@@ -1412,8 +1542,8 @@ python -m pytest tests/ -q --cov=backend --cov-branch --cov-report=term-missing
 
 ```text
 Name     Stmts    Miss    Branch    BrPart    Cover
-TOTAL     1389       0       386         0     100%
-1548 passed in 71.31s (0:01:11)
+TOTAL     1546       0       420         0     100%
+1749 passed in 81.46s (0:01:21)
 ```
 
 | Milestone | Passing tests | Tests added since prior listed milestone |
@@ -1428,7 +1558,12 @@ TOTAL     1389       0       386         0     100%
 | API engine selection | 1,528 | 8 |
 | CLI engine selection | 1,537 | 9 |
 | Analytics engine benchmark | 1,548 | 11 |
-| **New tests since data-layer baseline** | — | **493** |
+| Structured query plan, builder and executor | 1,654 | 106 |
+| Query Service | 1,680 | 26 |
+| Query API, response schemas and request protection | 1,749 | 69 |
+| **New tests since data-layer baseline** | — | **694** |
+
+The December 24–25 development session added 201 passing tests to the 1,548-test benchmark baseline (approximately 12.98% growth). The earlier benchmark baseline was independently verified at 1,548 passing tests in 71.31 seconds, with 1,389 statements and 386 branches covered.
 
 ### Current Backend Statement and Branch Coverage
 
@@ -1443,21 +1578,24 @@ TOTAL     1389       0       386         0     100%
 | `api/main.py` | 15 | 0 | 0 | 0 | 100% |
 | `api/middleware.py` | 62 | 0 | 16 | 0 | 100% |
 | `api/routers/__init__.py` | 0 | 0 | 0 | 0 | 100% |
-| `api/routers/analysis.py` | 36 | 0 | 12 | 0 | 100% |
+| `api/routers/analysis.py` | 58 | 0 | 12 | 0 | 100% |
 | `api/routers/system.py` | 6 | 0 | 0 | 0 | 100% |
-| `api/schemas.py` | 114 | 0 | 0 | 0 | 100% |
+| `api/schemas.py` | 153 | 0 | 20 | 0 | 100% |
 | `data_cleaning.py` | 17 | 0 | 6 | 0 | 100% |
 | `data_exploration.py` | 205 | 0 | 34 | 0 | 100% |
 | `data_loader.py` | 71 | 0 | 34 | 0 | 100% |
 | `data_pipeline.py` | 23 | 0 | 4 | 0 | 100% |
 | `data_quality.py` | 16 | 0 | 0 | 0 | 100% |
 | `data_validation.py` | 85 | 0 | 40 | 0 | 100% |
+| `query_builder.py` | 39 | 0 | 12 | 0 | 100% |
+| `query_plan.py` | 19 | 0 | 0 | 0 | 100% |
+| `query_service.py` | 25 | 0 | 2 | 0 | 100% |
 | `report_generator.py` | 12 | 0 | 0 | 0 | 100% |
 | `schema_mapping.py` | 34 | 0 | 16 | 0 | 100% |
-| `sql_engine.py` | 136 | 0 | 52 | 0 | 100% |
-| **Total** | **1,389** | **0** | **386** | **0** | **100%** |
+| `sql_engine.py` | 149 | 0 | 52 | 0 | 100% |
+| **Total** | **1,546** | **0** | **420** | **0** | **100%** |
 
-Measured locally on Windows using Python 3.12.1. The backend measurement includes the API, SQL analytics engine, analytics engine selector and benchmark module. The coverage and test badges are static snapshots of the latest verified local test run, not live CI results.
+Measured locally on Windows using Python 3.12.1. The backend measurement includes the API, SQL analytics engine, analytics engine selector, benchmark module and structured query components. The coverage and test badges are static snapshots of the latest verified local test run, not live CI results.
 
 ### Historical Data Layer Coverage Validation — December 16, 2026
 
@@ -1491,9 +1629,9 @@ The final data-layer coverage validation added 24 tests without changing product
 | `schema_mapping.py` | 34 | 16 | 100% |
 | **Total** | **945** | **286** | **100%** |
 
-Verified locally on December 16, 2026, using Python 3.12.1 on Windows, pytest-cov 7.1.0 and coverage.py 7.18.0. The HTML report confirms zero missing or excluded statements and zero partial branches. This historical run covered the data layer before API development; the expanded backend was separately measured on December 23, 2026.
+Verified locally on December 16, 2026, using Python 3.12.1 on Windows, pytest-cov 7.1.0 and coverage.py 7.18.0. The HTML report confirms zero missing or excluded statements and zero partial branches. This historical run covered the data layer before API development; the expanded backend was separately measured on December 23 and December 25, 2026.
 
-Full measured coverage does not guarantee defect-free software, exhaustive input testing, or production readiness. The latest statement and branch coverage applies to the measured Python backend, including the current API and SQL analytics engine. It does not cover planned query endpoints, dashboard, or AI components.
+Full measured coverage does not guarantee defect-free software, exhaustive input testing, or production readiness. The latest statement and branch coverage applies to the measured Python backend, including the current API and SQL analytics engine. It includes the implemented query endpoint and query modules, but does not cover future dashboard or AI components.
 
 ### Additional Quality Checks
 
@@ -1607,7 +1745,7 @@ The program performs:
 python -m uvicorn backend.api.main:app --reload
 ```
 
-Visit `http://127.0.0.1:8000/docs` to test the health and file-upload endpoints. See [REST API](#rest-api) for upload instructions and response examples.
+Visit `http://127.0.0.1:8000/docs` to test health, report-upload and structured-query endpoints. See [REST API](#rest-api) for request instructions and response examples.
 
 ### 8. Run Automated Tests
 
@@ -1650,7 +1788,15 @@ python -m pytest tests/test_schema_mapping.py tests/test_data_loader.py tests/te
 Run API tests independently:
 
 ```bash
-python -m pytest tests/test_api.py tests/test_api_schemas.py tests/test_api_upload.py tests/test_api_analysis_schemas.py tests/test_api_errors.py tests/test_api_request_limits.py -v
+python -m pytest tests/test_api.py tests/test_api_schemas.py tests/test_api_upload.py tests/test_api_analysis_schemas.py tests/test_api_errors.py tests/test_api_request_limits.py tests/test_api_query_schemas.py tests/test_api_query.py -v
+```
+
+---
+
+Run the structured query tests independently:
+
+```bash
+python -m pytest tests/test_query_plan.py tests/test_query_builder.py tests/test_query_executor.py tests/test_query_service.py -v
 ```
 
 ---
@@ -1773,9 +1919,15 @@ The generated `.coverage` file and `htmlcov/` directory are excluded from Git. R
 - [x] Selectable Pandas and DuckDB engines in the Analysis Service
 - [x] Engine selection through REST API and CLI
 - [x] Benchmark on six dataset sizes with analytical report parity checks
-- [ ] Read-only SQL and structured query-plan validation
-- [ ] Additional SQL/analysis endpoints as required for the user-facing workflow
-- [ ] Final API and SQL integration, reliability and security validation
+- [x] Strict structured query plans and allowlisted, parameterized SELECT generation
+- [x] In-memory DuckDB query execution with external access disabled
+- [x] Query Service integration with the retail data pipeline
+- [x] Structured query endpoint and typed response schemas
+- [x] Request-size protection, regression and failure-path checks for both analytical endpoints
+- [x] Manual Swagger checks and real-data API parity on a 10,000-row sample
+- [x] Final local API/SQL integration and regression validation for the current retail scope (1,749 tests; 100% measured backend coverage)
+
+Additional query capabilities, broader security evaluation and production controls are deferred to future requirements and the production-readiness phase. Arbitrary caller-supplied SQL is not part of this milestone.
 
 ### Phase 6 — Visualization and Dashboard
 
@@ -1848,10 +2000,12 @@ Performance improvements are evaluated alongside regression tests and real datas
 - The central Analysis Service is validated for the current retail schema; broader schema support and production readiness remain outside this milestone.
 - Full measured code coverage does not guarantee correctness for every possible input or future integration.
 - A working local REST API is available, but public deployment and production-readiness validation have not been completed.
-- Current API routes expose a health check and a file-upload analysis workflow; SQL-based query endpoints are still planned.
-- The request-size middleware protects only POST /analysis/upload; production-level concurrency, rate limiting, authentication, timeout and resource policies still need evaluation.
+- Current API routes expose health, full-report upload and structured query workflows. The latter supports four metrics, two grouping fields and two exact-match filters, not arbitrary SQL or arbitrary schemas.
+- The request-size middleware protects POST /analysis/upload and POST /analysis/query; production-level concurrency, rate limiting, authentication, timeout and resource policies still need evaluation.
+- The structured query result limit bounds returned rows, not necessarily the scan, aggregation, parsing or memory costs. External access is disabled in the DuckDB connection, but this is not a complete security sandbox.
+- Structured query API parity was checked on a 10,000-row real-data CSV sample. Whole-workbook API scalability and exhaustive plan parity have not been established.
 - The latest reported 100% statement and branch coverage applies only to the measured backend code and is not a guarantee of production readiness.
-- Built-in SQL-based retail analytics are implemented through DuckDB; user-provided SQL, read-only query-plan validation and separate query endpoints remain planned.
+- Built-in SQL-based analytics and validated structured SELECT queries are implemented through DuckDB. No user-provided SQL is accepted; natural-language-to-plan generation remains planned.
 - Interactive dashboards and natural-language interfaces are not yet implemented.
 - LLM integration is planned for a future development phase.
 
@@ -1860,6 +2014,9 @@ Performance improvements are evaluated alongside regression tests and real datas
 ## Documentation
 
 Project documentation is maintained in the `docs/` directory.
+
+- [Analytics Engine Benchmark](docs/analytics_benchmark.md) — dual-engine performance and report parity.
+- [Structured Query Engine](docs/query_engine.md) — architecture, query contract, API examples, safeguards, test evidence and limitations.
 
 Documentation supports the development process through:
 
@@ -1885,6 +2042,10 @@ Documentation supports the development process through:
 | December 23, 2026 | Dual analytics engines | Pandas/DuckDB selection through service, API and CLI; 1,537 passing tests |
 | December 23, 2026 | Engine benchmarking | 1,548 passing tests; 100% measured backend statement and branch coverage; parity passed for all six dataset sizes |
 | December 24, 2026 | README reconciliation | Updated coverage, engine status, usage, benchmark summaries and roadmap |
+| December 24–25, 2026 | Structured query plan, builder and executor | 1,654 tests; allowlisted SQL, parameter binding and connection configuration |
+| December 24–25, 2026 | Retail Query Service | 1,680 tests; shared preprocessing and JSON-compatible query results |
+| December 25, 2026 | Structured query API | 1,749 tests; 100% measured backend coverage, typed response and both-endpoint request protection |
+| December 25, 2026 | Real-data API parity | Four checks passed on a 10,000-row CSV sample; Phase 5 documented for current local retail scope |
 
 ---
 
