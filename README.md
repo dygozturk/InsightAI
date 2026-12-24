@@ -2,10 +2,12 @@
 
 ![Python](https://img.shields.io/badge/Python-3.12.1-3776AB?logo=python&logoColor=white)
 ![Pandas](https://img.shields.io/badge/Pandas-3.1.0-150458?logo=pandas&logoColor=white)
+![DuckDB](https://img.shields.io/badge/DuckDB-2.0.1-FFF000?logo=duckdb&logoColor=black)
 ![NumPy](https://img.shields.io/badge/NumPy-Data%20Processing-013243?logo=numpy&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-REST%20API-009688?logo=fastapi)
 ![Pytest](https://img.shields.io/badge/Tests-1548%20Passed-success?logo=pytest)
 ![Statement Coverage](https://img.shields.io/badge/Statement%20Coverage-100%25-success)
+![Branch Coverage](https://img.shields.io/badge/Branch%20Coverage-100%25-success)
 ![Analytics](https://img.shields.io/badge/Analytics-27%20Metrics-blue)
 ![Status](https://img.shields.io/badge/Status-In%20Development-orange)
 
@@ -17,15 +19,17 @@ The long-term goal is to enable users to explore datasets, monitor business perf
 
 The project currently provides a reliable retail analytics foundation and a working local REST API. Its modular architecture integrates automated data quality assessment, data cleaning, business KPI calculation, structured reporting, performance optimization, typed API responses, standardized error handling, request-size protection, and comprehensive automated testing.
 
-Future development will integrate natural-language processing, large language models (LLMs), SQL-based analytics, and interactive dashboards.
+Selectable Pandas and DuckDB analytics engines are now integrated into the Analysis Service, CLI and REST API. Future development will extend SQL access through validated read-only query workflows and add interactive dashboards, natural-language processing, and large language models (LLMs).
 
 ---
 
 ## Project Highlights
 
 - 1,548 passing automated tests
-- 100% measured backend statement coverage (1,204 statements, zero missing)
+- 100% measured backend statement and branch coverage (1,389 statements and 386 branches; zero missing statements and zero partial branches)
 - Historical data-layer milestone: 100% measured statement and branch coverage across 10 modules
+- Selectable Pandas (default) and DuckDB engines across Python, CLI and REST API
+- Six benchmark sizes from 1,000 to 525,461 raw rows; analytical report parity passed in all six cases
 - Working FastAPI application with health checks, multipart CSV/XLSX uploads, and structured analytical responses
 - Pydantic response schemas, standardized JSON errors, and interactive OpenAPI documentation
 - Upload-request size guard implemented as pure ASGI middleware
@@ -47,7 +51,7 @@ Future development will integrate natural-language processing, large language mo
 
 ## Current Project Status
 
-The core data processing and retail analytics engine is operational through Python, the CLI, and the local REST API. SQL integration is the next major development area.
+The core retail data pipeline is operational through Python, the CLI and the local REST API, with selectable Pandas and DuckDB analytics engines. Built-in SQL analytics and engine benchmarking are implemented and tested. The API and SQL phase remains in progress for read-only query-plan validation, any additional query endpoints, and final integration and security checks.
 
 | Component | Status |
 |---|---|
@@ -65,8 +69,8 @@ The core data processing and retail analytics engine is operational through Pyth
 | Growth reliability assessment | Implemented |
 | JSON report generation | Implemented |
 | Automated testing | 1,548 passing tests |
-| Backend statement coverage | 100% (1,204 measured statements; none missing) |
-| Data-layer branch coverage | 100% at the December 16 historical milestone; current API branch coverage not yet reported |
+| Backend statement coverage | 100% (1,389 measured statements; none missing) |
+| Backend branch coverage | 100% (386 measured branches; zero partial branches) |
 | Retail schema mapping | Implemented and validated |
 | Alias-aware identifier loading | Implemented and validated |
 | Full first-worksheet validation | Completed |
@@ -80,11 +84,15 @@ The core data processing and retail analytics engine is operational through Pyth
 | Standardized API error handling | Implemented and tested |
 | API request-size protection | Implemented and tested |
 | OpenAPI and Swagger documentation | Available locally |
-| SQL analytics engine | Completed |
+| DuckDB SQL analytics engine | Implemented and tested for built-in retail metrics |
+| Selectable analytics engines | Implemented in Analysis Service, REST API and CLI |
+| Engine performance benchmark | Completed for six dataset sizes; parity passed |
+| Read-only SQL and structured query-plan validation | Planned |
+| Additional SQL query endpoints | Planned as required |
 | Interactive dashboard | Planned |
 | AI-powered analytical explanations | Planned |
 
-**Last updated:** December 21, 2026 (latest verified test run: December 20, 2026)
+**Last updated:** December 24, 2026 (latest verified test run: December 23, 2026)
 
 ---
 
@@ -249,7 +257,7 @@ flowchart TD
     E --> F[Transaction Classification]
     F --> G[Data Quality Assessment]
     G --> H[Data Cleaning Pipeline]
-    H --> I[Analytics Engine]
+    H --> I["Selectable Analytics Engine: Pandas or DuckDB"]
     I --> J[Structured Report and AnalysisResult]
     J --> K[JSON-Compatible Service Output]
     J --> L[CLI Console and JSON Report File]
@@ -261,11 +269,11 @@ flowchart TD
 
 The modular design separates data loading, validation, preprocessing, analytical calculations, and reporting responsibilities.
 
-This structure supports maintainability, testability, performance optimization, the current REST API integration, and future SQL, dashboard, and AI components.
+This structure supports maintainability, testability, performance optimization, the current REST API and DuckDB analytics integration, and future query, dashboard, and AI components.
 
 ### Optimized Analytics Architecture
 
-The central `generate_sales_summary()` function coordinates reusable analytical components.
+The central `generate_sales_summary()` function selects the analytics engine and coordinates reusable analytical components. The diagram below represents the shared analytical calculation flow.
 
 ```mermaid
 flowchart TD
@@ -396,7 +404,7 @@ The development server is available locally at `http://127.0.0.1:8000`. The relo
 | HTTP method | Route | Purpose |
 |---|---|---|
 | GET | `/health` | Check service availability |
-| POST | `/analysis/upload` | Upload a CSV or XLSX dataset and return an analytical JSON report |
+| POST | `/analysis/upload` | Upload a CSV or XLSX dataset and return an analytical JSON report; optional engine query parameter (`pandas` or `duckdb`) |
 | GET | `/docs` | Interactive Swagger UI |
 | GET | `/openapi.json` | Machine-readable API specification |
 
@@ -417,7 +425,7 @@ Verified response (HTTP 200):
 
 ### Upload and Analyze a Dataset
 
-Open `http://127.0.0.1:8000/docs` in a browser, expand **POST /analysis/upload**, select **Try it out**, choose a CSV or XLSX file, and select **Execute**.
+Open `http://127.0.0.1:8000/docs` in a browser, expand **POST /analysis/upload**, select **Try it out**, choose `pandas` (default) or `duckdb` from the optional engine query parameter, choose a CSV or XLSX file, and select **Execute**. Unsupported engine values are rejected with HTTP 422.
 
 For a reproducible small example, save the following UTF-8 content as `sample.csv` in the repository root:
 
@@ -449,7 +457,7 @@ The request uses `multipart/form-data` and the required binary field is named `f
 | `cleaning_metrics` | Raw and cleaned row counts, removed rows and retention rate |
 | `sales_metrics` | Sales, customer, product and time-series analytics, including reliability indicators |
 
-The three-row sample was successfully analyzed through Swagger UI on December 17, 2026. Selected values from its verified response are:
+The three-row sample was successfully analyzed through Swagger UI on December 17, 2026. Both engine selections were manually verified with HTTP 200 on December 23, 2026 using an equivalent three-row CSV. Selected values from the verified response are:
 
 | Metric | Result |
 |---|---:|
@@ -549,7 +557,8 @@ The full run retained 504,730 of 525,461 records. These checks compare reports a
 | Technology | Purpose |
 |---|---|
 | Python 3.12.1 | Core programming language |
-| Pandas 3.1.0 | Data manipulation and analytics |
+| Pandas 3.1.0 | Data manipulation and default analytics engine |
+| DuckDB 2.0.1 | Alternative SQL-based retail analytics engine |
 | NumPy | Numerical operations and transaction classification |
 | OpenPyXL | Excel file processing |
 | FastAPI | REST endpoints, routing and OpenAPI generation |
@@ -573,7 +582,6 @@ The full run retained 504,730 of 525,461 records. These checks compare reports a
 
 | Technology | Planned Purpose |
 |---|---|
-| DuckDB | SQL-based analytical queries |
 | Plotly | Interactive data visualization |
 | Large Language Models | Natural-language analytical explanations |
 | Streamlit or another web frontend (to be decided) | User-facing analytical dashboard |
@@ -606,6 +614,9 @@ InsightAI/
 │   ├── data_pipeline.py
 │   ├── analysis_service.py
 │   ├── analytics.py
+│   ├── analytics_engine.py
+│   ├── sql_engine.py
+│   ├── analytics_benchmark.py
 │   └── report_generator.py
 │
 ├── data/
@@ -621,6 +632,9 @@ InsightAI/
 ├── tests/
 │   ├── test_data_quality.py
 │   ├── test_analytics.py
+│   ├── test_analytics_engine.py
+│   ├── test_sql_engine.py
+│   ├── test_analytics_benchmark.py
 │   ├── test_analysis_service.py
 │   ├── test_data_exploration.py
 │   ├── test_schema_mapping.py
@@ -639,6 +653,7 @@ InsightAI/
 ├── htmlcov/  # Generated locally
 ├── .coverage  # Generated locally
 ├── docs/
+│   └── analytics_benchmark.md
 ├── requirements.txt
 ├── requirements-dev.txt
 ├── .gitignore
@@ -659,7 +674,10 @@ The raw dataset, generated reports, profiling files, `.coverage` and `htmlcov/` 
 | `data_quality.py` | Data quality assessment and transaction classification |
 | `data_cleaning.py` | Reusable data cleaning operations |
 | `data_pipeline.py` | Cleaning pipeline orchestration and summaries |
-| `analytics.py` | Sales, customer, product, and time-series analytics |
+| `analytics.py` | Sales, customer, product, and time-series analytics; selectable summary engine |
+| `analytics_engine.py` | Analytics engine interface and selection |
+| `sql_engine.py` | DuckDB implementations of built-in retail analytical calculations |
+| `analytics_benchmark.py` | Repeated engine timing and report parity checks |
 | `report_generator.py` | Structured JSON report generation |
 | `api/main.py` | FastAPI application, router and middleware registration, error-handler setup |
 | `api/schemas.py` | API response and error models |
@@ -816,12 +834,17 @@ The structured summary includes scalar metrics, analytical tables, and nested co
 
 ### Dual Analytics Engine
 
-InsightAI supports interchangeable Pandas and DuckDB
-analytics engines across its analysis service, REST API
-and CLI.
+InsightAI supports interchangeable Pandas and DuckDB analytics engines across its analysis service, REST API and CLI.
 
-Pandas is the default engine, while DuckDB provides
-an alternative SQL-based analytics implementation.
+Pandas remains the default for backward compatibility, while DuckDB provides an alternative SQL-based analytics implementation. The same validated and cleaned DataFrame feeds the selected engine, and both return the existing report structure. This does not expose arbitrary user-provided SQL.
+
+Python service usage:
+
+```python
+from backend.analysis_service import analyze_file
+
+report = analyze_file("sample.csv", engine="duckdb")
+```
 
 ### CLI Usage
 
@@ -837,14 +860,20 @@ python -m backend.data_exploration --sample-size 1000 --engine duckdb
 
 ### Performance Benchmark
 
-Both engines were evaluated on six dataset sizes,
-including the complete worksheet containing 525,461
-raw records.
+Both engines were evaluated on six dataset sizes, including the complete first worksheet containing 525,461 raw records. The benchmark measures the analytics stage on cleaned data (excluding Excel loading, validation and cleaning).
 
-All report parity checks passed.
+| Raw rows | Cleaned rows | Pandas median (s) | DuckDB median (s) | Report parity |
+|---:|---:|---:|---:|---|
+| 1,000 | 926 | 0.052921 | 0.103172 | PASS |
+| 10,000 | 9,703 | 0.057936 | 0.121808 | PASS |
+| 50,000 | 48,005 | 0.147068 | 0.221756 | PASS |
+| 100,000 | 95,856 | 0.265232 | 0.308578 | PASS |
+| 250,000 | 239,459 | 0.540925 | 0.585597 | PASS |
+| 525,461 | 504,730 | 1.017290 | 1.108292 | PASS |
 
-See the [Analytics Engine Benchmark](docs/analytics_benchmark.md)
-for methodology, hardware specifications and detailed results.
+All six report parity checks passed. Pandas had the lower observed median at each tested size; this is a local, workload-specific result, not a universal performance claim. The default remains Pandas.
+
+See the [Analytics Engine Benchmark](docs/analytics_benchmark.md) for methodology, hardware specifications, minimum and maximum timings, and detailed results.
 
 ---
 
@@ -1261,7 +1290,7 @@ reports/data_quality_report_full.json
 
 Automated testing is a core part of the development process.
 
-The latest verified run on December 20, 2026 reports **1,368 passing automated tests** and **100% measured backend statement coverage** (1,204 measured statements, zero missing). The earlier 100% statement and branch coverage result applies to the historical data-layer-only milestone; branch coverage has not been re-measured for the expanded API backend in the latest reported run.
+The latest verified run on December 23, 2026 reports **1,548 passing automated tests** and **100% measured backend statement and branch coverage** (1,389 statements, zero missing; 386 branches, zero partial). The measurement includes the current API, SQL engine, engine selector and benchmark module.
 
 ### Testing Progress
 
@@ -1282,6 +1311,11 @@ The latest verified run on December 20, 2026 reports **1,368 passing automated t
 | December 18, 2026 — Expanded API schema and integration tests | 1,325 |
 | December 20, 2026 — Standardized API errors and OpenAPI responses | 1,355 |
 | December 20, 2026 — ASGI request-size middleware and regression tests | 1,368 |
+| December 23, 2026 — Engine selector baseline | 1,509 |
+| December 23, 2026 — Analysis Service engine integration | 1,520 |
+| December 23, 2026 — API engine selection | 1,528 |
+| December 23, 2026 — CLI engine selection | 1,537 |
+| December 23, 2026 — Analytics engine benchmarking | 1,548 |
 
 ### Testing Coverage Areas
 
@@ -1339,6 +1373,11 @@ The latest verified run on December 20, 2026 reports **1,368 passing automated t
 - Oversized requests with missing or understated Content-Length
 - Request-body replay, temporary-file spooling and client disconnect handling
 - Middleware isolation for non-target paths and methods
+- Pandas and DuckDB engine selection, default behavior and unsupported engine rejection
+- SQL and Pandas calculation and report parity
+- Engine propagation through Analysis Service, API and CLI
+- OpenAPI engine query-parameter validation
+- Repeated benchmark timing statistics and report parity checks
 
 Parameterized tests are used to validate multiple input scenarios while minimizing duplicated test code.
 
@@ -1365,42 +1404,60 @@ Passing tests do not imply 100% code coverage.
 
 The schema integration milestone added 172 passing tests to the earlier 859-test baseline.
 
-### Latest Verified Test Result — December 20, 2026
+### Latest Verified Test Result — December 23, 2026
 
 ```bash
-python -m pytest tests/ -q --cov=backend --cov-report=term-missing
+python -m pytest tests/ -q --cov=backend --cov-branch --cov-report=term-missing
 ```
 
 ```text
-TOTAL    1204    0    100%
-1368 passed in 137.82s (0:02:17)
+Name     Stmts    Miss    Branch    BrPart    Cover
+TOTAL     1389       0       386         0     100%
+1548 passed in 71.31s (0:01:11)
 ```
 
-| Milestone | Passing tests | Tests added since prior milestone |
+| Milestone | Passing tests | Tests added since prior listed milestone |
 |---|---:|---:|
 | Data layer (v0.1.0 baseline) | 1,055 | — |
 | FastAPI integration and response schemas | 1,118 | 63 |
 | Expanded API schema and integration tests | 1,325 | 207 |
 | Standardized error handling | 1,355 | 30 |
 | Request-size middleware | 1,368 | 13 |
-| **New tests since data-layer baseline** | — | **313** |
+| Engine selector baseline (after SQL development) | 1,509 | 141 |
+| Analysis Service integration | 1,520 | 11 |
+| API engine selection | 1,528 | 8 |
+| CLI engine selection | 1,537 | 9 |
+| Analytics engine benchmark | 1,548 | 11 |
+| **New tests since data-layer baseline** | — | **493** |
 
-### Current Backend Statement Coverage
+### Current Backend Statement and Branch Coverage
 
-| Scope / module | Statements | Missing | Coverage |
-|---|---:|---:|---:|
-| Existing data and analytics modules (10 modules) | 945 | 0 | 100% |
-| `api/__init__.py` | 0 | 0 | 100% |
-| `api/errors.py` | 26 | 0 | 100% |
-| `api/main.py` | 15 | 0 | 100% |
-| `api/middleware.py` | 62 | 0 | 100% |
-| `api/routers/__init__.py` | 0 | 0 | 100% |
-| `api/routers/analysis.py` | 36 | 0 | 100% |
-| `api/routers/system.py` | 6 | 0 | 100% |
-| `api/schemas.py` | 114 | 0 | 100% |
-| **Total** | **1,204** | **0** | **100%** |
+| Backend module | Statements | Missing | Branches | Partial | Coverage |
+|---|---:|---:|---:|---:|---:|
+| `analysis_service.py` | 50 | 0 | 0 | 0 | 100% |
+| `analytics.py` | 436 | 0 | 152 | 0 | 100% |
+| `analytics_benchmark.py` | 23 | 0 | 10 | 0 | 100% |
+| `analytics_engine.py` | 22 | 0 | 6 | 0 | 100% |
+| `api/__init__.py` | 0 | 0 | 0 | 0 | 100% |
+| `api/errors.py` | 26 | 0 | 4 | 0 | 100% |
+| `api/main.py` | 15 | 0 | 0 | 0 | 100% |
+| `api/middleware.py` | 62 | 0 | 16 | 0 | 100% |
+| `api/routers/__init__.py` | 0 | 0 | 0 | 0 | 100% |
+| `api/routers/analysis.py` | 36 | 0 | 12 | 0 | 100% |
+| `api/routers/system.py` | 6 | 0 | 0 | 0 | 100% |
+| `api/schemas.py` | 114 | 0 | 0 | 0 | 100% |
+| `data_cleaning.py` | 17 | 0 | 6 | 0 | 100% |
+| `data_exploration.py` | 205 | 0 | 34 | 0 | 100% |
+| `data_loader.py` | 71 | 0 | 34 | 0 | 100% |
+| `data_pipeline.py` | 23 | 0 | 4 | 0 | 100% |
+| `data_quality.py` | 16 | 0 | 0 | 0 | 100% |
+| `data_validation.py` | 85 | 0 | 40 | 0 | 100% |
+| `report_generator.py` | 12 | 0 | 0 | 0 | 100% |
+| `schema_mapping.py` | 34 | 0 | 16 | 0 | 100% |
+| `sql_engine.py` | 136 | 0 | 52 | 0 | 100% |
+| **Total** | **1,389** | **0** | **386** | **0** | **100%** |
 
-Measured locally on Windows using Python 3.12.1. All 13 request-limit tests passed, as did the full regression suite. The coverage badge is a static snapshot of this measured statement coverage, not a live CI result.
+Measured locally on Windows using Python 3.12.1. The backend measurement includes the API, SQL analytics engine, analytics engine selector and benchmark module. The coverage and test badges are static snapshots of the latest verified local test run, not live CI results.
 
 ### Historical Data Layer Coverage Validation — December 16, 2026
 
@@ -1434,9 +1491,9 @@ The final data-layer coverage validation added 24 tests without changing product
 | `schema_mapping.py` | 34 | 16 | 100% |
 | **Total** | **945** | **286** | **100%** |
 
-Verified locally on December 16, 2026, using Python 3.12.1 on Windows, pytest-cov 7.1.0 and coverage.py 7.18.0. The HTML report confirms zero missing or excluded statements and zero partial branches. This historical run covered the data layer before API development; it does not establish branch coverage for the current API code.
+Verified locally on December 16, 2026, using Python 3.12.1 on Windows, pytest-cov 7.1.0 and coverage.py 7.18.0. The HTML report confirms zero missing or excluded statements and zero partial branches. This historical run covered the data layer before API development; the expanded backend was separately measured on December 23, 2026.
 
-Full measured coverage does not guarantee defect-free software, exhaustive input testing, or production readiness. The latest statement coverage applies only to the measured Python backend, including the current API. It does not measure the planned SQL engine, dashboard, or AI components.
+Full measured coverage does not guarantee defect-free software, exhaustive input testing, or production readiness. The latest statement and branch coverage applies to the measured Python backend, including the current API and SQL analytics engine. It does not cover planned query endpoints, dashboard, or AI components.
 
 ### Additional Quality Checks
 
@@ -1600,16 +1657,10 @@ python -m pytest tests/test_api.py tests/test_api_schemas.py tests/test_api_uplo
 
 ### 9. Measure Test Coverage
 
-Reproduce the latest statement-coverage command:
+Reproduce the latest statement and branch coverage command:
 
 ```bash
-python -m pytest tests/ -q --cov=backend --cov-report=term-missing
-```
-
-To measure statement and branch coverage together (not the command used for the latest reported statement-only result):
-
-```bash
-python -m pytest tests/ --cov=backend --cov-branch --cov-report=term-missing -q
+python -m pytest tests/ -q --cov=backend --cov-branch --cov-report=term-missing
 ```
 
 Generate an HTML report from the latest coverage data:
@@ -1717,8 +1768,11 @@ The generated `.coverage` file and `htmlcov/` directory are excluded from Git. R
 - [x] Centralized JSON error handling and documented error responses
 - [x] ASGI request-size protection and temporary-file handling
 - [x] Request-size boundary, body replay, disconnect, and isolation testing
-- [ ] DuckDB integration
-- [ ] SQL-based analytical queries
+- [x] DuckDB integration
+- [x] SQL-based implementations of built-in retail analytical queries
+- [x] Selectable Pandas and DuckDB engines in the Analysis Service
+- [x] Engine selection through REST API and CLI
+- [x] Benchmark on six dataset sizes with analytical report parity checks
 - [ ] Read-only SQL and structured query-plan validation
 - [ ] Additional SQL/analysis endpoints as required for the user-facing workflow
 - [ ] Final API and SQL integration, reliability and security validation
@@ -1786,7 +1840,7 @@ Performance improvements are evaluated alongside regression tests and real datas
 - Sample business insights describe only the first 1,000 records.
 - Full execution mode currently processes the first worksheet only.
 - General scalability across arbitrary datasets has not yet been validated.
-- Performance results are based on individual local measurements rather than repeated controlled benchmarks.
+- Historical profiling results are individual local measurements. The dual-engine benchmark uses repeated local timings on six sizes of the same retail dataset; it does not establish performance across all workloads or hardware.
 - Partial-month detection is a calendar-boundary heuristic.
 - Monthly coverage does not guarantee complete daily coverage.
 - Customer-specific analytics depend on available customer identifiers and valid invoice identifiers.
@@ -1796,8 +1850,8 @@ Performance improvements are evaluated alongside regression tests and real datas
 - A working local REST API is available, but public deployment and production-readiness validation have not been completed.
 - Current API routes expose a health check and a file-upload analysis workflow; SQL-based query endpoints are still planned.
 - The request-size middleware protects only POST /analysis/upload; production-level concurrency, rate limiting, authentication, timeout and resource policies still need evaluation.
-- The latest reported 100% coverage measures statements only; branch coverage for the expanded API scope has not yet been reported.
-- SQL-based analytical querying is not yet implemented.
+- The latest reported 100% statement and branch coverage applies only to the measured backend code and is not a guarantee of production readiness.
+- Built-in SQL-based retail analytics are implemented through DuckDB; user-provided SQL, read-only query-plan validation and separate query endpoints remain planned.
 - Interactive dashboards and natural-language interfaces are not yet implemented.
 - LLM integration is planned for a future development phase.
 
@@ -1828,6 +1882,9 @@ Documentation supports the development process through:
 | December 18, 2026 | API validation expansion | 1,325 passing tests; expanded schema and integration scenarios |
 | December 20, 2026 | Standardized errors | 1,355 passing tests; documented OpenAPI error responses and manual HTTP 415 verification |
 | December 20, 2026 | Request-size middleware | 1,368 passing tests; 100% measured backend statement coverage |
+| December 23, 2026 | Dual analytics engines | Pandas/DuckDB selection through service, API and CLI; 1,537 passing tests |
+| December 23, 2026 | Engine benchmarking | 1,548 passing tests; 100% measured backend statement and branch coverage; parity passed for all six dataset sizes |
+| December 24, 2026 | README reconciliation | Updated coverage, engine status, usage, benchmark summaries and roadmap |
 
 ---
 
