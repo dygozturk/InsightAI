@@ -9,7 +9,13 @@ from frontend.api_client import (
     InsightAPIClient,
 )
 
-from frontend.components import render_sales_kpis
+from frontend.components import (
+    render_sales_kpis,
+    render_monthly_revenue,
+    render_daily_revenue,
+    render_monthly_orders,
+    render_rankings,
+)
 
 ENGINE_LABELS = {
     "pandas": "Pandas",
@@ -180,6 +186,10 @@ def main() -> None:
 
         if isinstance(sales_metrics, dict):
             render_sales_kpis(sales_metrics)
+            render_monthly_revenue(sales_metrics)
+            render_daily_revenue(sales_metrics)
+            render_monthly_orders(sales_metrics)
+            render_rankings(sales_metrics)
 
         else:
             st.warning("Sales metrics are unavailable.")

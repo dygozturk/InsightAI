@@ -303,3 +303,83 @@ def test_unavailable_sales_metrics(
     ]
 
     assert len(at.metric) == 0
+
+def test_analysis_renders_all_charts(dashboard):
+    at, client = dashboard
+
+    sales_metrics = (
+        client.analyze_dataset.return_value[
+            "sales_metrics"
+        ]
+    )
+
+    sales_metrics.update({
+        "monthly_revenue": [
+            {"Month": "2009-12", "Revenue": 26.0},
+        ],
+        "daily_revenue": [
+            {"Date": "2009-12-01", "Revenue": 26.0},
+        ],
+        "monthly_orders": [
+            {"Month": "2009-12", "Orders": 2},
+        ],
+        "top_revenue_products": [
+            {
+                "StockCode": "85049",
+                "Description": "Notebook",
+                "Revenue": 14.0,
+            },
+        ],
+        "top_selling_products": [
+            {
+                "StockCode": "85048",
+                "Description": "Pen",
+                "Quantity": 2,
+            },
+        ],
+        "top_revenue_customers": [
+            {
+                "Customer ID": "102",
+                "Revenue": 14.0,
+            },
+        ],
+    })
+
+    upload_dataset(at)
+    click_button(at, "Run analysis")
+
+    assert len(at.metric) == 4
+    assert len(at.get("plotly_chart")) == 6
+
+    expected_titles = [
+        "Monthly Revenue",
+        "Daily Revenue",
+        "Monthly Orders",
+        "Top Revenue Products",
+        "Top Selling Products",
+        "Top Revenue Customers",
+    ]
+
+    actual_titles = [
+        subheader.value
+        for subheader in at.subheader
+    ]
+
+    for title in expected_titles:
+        assert title in actual_titles
+
+    # Charts must survive unrelated interactions.
+    click_button(at, "Check API status")
+
+    assert len(at.get("plotly_chart")) == 6
+
+    client.analyze_dataset.assert_called_once()
+
+    # A new engine selection must clear old results.
+    at.selectbox[0].select_index(1).run()
+
+    assert not at.exception
+    assert len(at.metric) == 0
+    assert len(at.get("plotly_chart")) == 0
+
+    assert at.session_state["analysis_report"] is None
