@@ -383,3 +383,77 @@ def test_analysis_renders_all_charts(dashboard):
     assert len(at.get("plotly_chart")) == 0
 
     assert at.session_state["analysis_report"] is None
+
+def test_analysis_renders_data_quality(dashboard):
+    at, client = dashboard
+
+    client.analyze_dataset.return_value.update(
+        {
+            "quality_metrics": {
+                "total_rows": 6,
+                "total_columns": 10,
+                "missing_values": 1,
+                "duplicate_rows": 1,
+                "invalid_quantity": 1,
+                "invalid_price": 1,
+            },
+            "cleaning_metrics": {
+                "raw_rows": 6,
+                "cleaned_rows": 3,
+                "removed_rows": 3,
+                "retention_rate": 50.0,
+                "remaining_duplicates": 0,
+                "remaining_missing_customers": 1,
+            },
+        }
+    )
+
+    upload_dataset(at)
+    click_button(at, "Run analysis")
+
+    assert not at.exception
+
+    assert [tab.label for tab in at.tabs] == [
+        "Sales Analytics",
+        "Data Quality",
+    ]
+
+    metrics = {
+        metric.label: metric.value
+        for metric in at.metric
+    }
+
+    assert len(metrics) == 16
+
+    assert metrics["Total Rows"] == "6"
+    assert metrics["Analyzed Columns"] == "10"
+    assert metrics["Missing Values"] == "1"
+    assert metrics["Duplicate Rows"] == "1"
+    assert metrics["Invalid Quantity"] == "1"
+    assert metrics["Invalid Price"] == "1"
+
+    assert metrics["Raw Rows"] == "6"
+    assert metrics["Cleaned Rows"] == "3"
+    assert metrics["Removed Rows"] == "3"
+    assert metrics["Retention Rate"] == "50.00%"
+
+    assert metrics["Remaining Duplicates"] == "0"
+    assert metrics["Missing Customers"] == "1"
+
+    assert len(at.get("plotly_chart")) == 1
+
+    # Unrelated interactions must preserve results.
+    click_button(at, "Check API status")
+
+    assert not at.exception
+    assert len(at.metric) == 16
+    assert len(at.get("plotly_chart")) == 1
+
+    client.analyze_dataset.assert_called_once()
+
+    # Switching engines must clear previous results.
+    at.selectbox[0].select_index(1).run()
+
+    assert not at.exception
+    assert len(at.metric) == 0
+    assert len(at.get("plotly_chart")) == 0

@@ -283,3 +283,70 @@ def build_top_revenue_customers_chart(
         "Revenue",
         ",.2f",
     )
+
+def build_cleaning_distribution_chart(
+    cleaning_metrics: object,
+) -> go.Figure | None:
+    """Build a chart for retained and removed rows."""
+
+    if not isinstance(cleaning_metrics, dict):
+        return None
+
+    raw_rows = cleaning_metrics.get("raw_rows")
+    cleaned_rows = cleaning_metrics.get("cleaned_rows")
+    removed_rows = cleaning_metrics.get("removed_rows")
+
+    for value in (
+        raw_rows,
+        cleaned_rows,
+        removed_rows,
+    ):
+        if type(value) is not int or value < 0:
+            return None
+
+    if raw_rows == 0:
+        return None
+
+    if cleaned_rows + removed_rows != raw_rows:
+        return None
+
+    figure = go.Figure(
+        data=[
+            go.Pie(
+                labels=[
+                    "Retained Rows",
+                    "Removed Rows",
+                ],
+                values=[
+                    cleaned_rows,
+                    removed_rows,
+                ],
+                hole=0.55,
+                sort=False,
+                marker=dict(
+                    colors=[
+                        CHART_COLOR,
+                        "#F59E0B",
+                    ],
+                ),
+                textinfo="percent",
+                hovertemplate=(
+                    "%{label}<br>"
+                    "Rows: %{value:,d}<br>"
+                    "Share: %{percent}"
+                    "<extra></extra>"
+                ),
+            )
+        ]
+    )
+
+    figure.update_layout(
+        height=340,
+        showlegend=True,
+        margin=dict(l=20, r=20, t=20, b=35),
+        legend=dict(
+            orientation="h",
+        ),
+    )
+
+    return figure

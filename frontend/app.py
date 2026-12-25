@@ -15,6 +15,7 @@ from frontend.components import (
     render_daily_revenue,
     render_monthly_orders,
     render_rankings,
+    render_data_quality,
 )
 
 ENGINE_LABELS = {
@@ -182,17 +183,25 @@ def main() -> None:
             f"Analytics engine: {ENGINE_LABELS[engine]}"
         )
 
-        sales_metrics = report.get("sales_metrics")
+        sales_tab, quality_tab = st.tabs(
+            ["Sales Analytics", "Data Quality"]
+        )
 
-        if isinstance(sales_metrics, dict):
-            render_sales_kpis(sales_metrics)
-            render_monthly_revenue(sales_metrics)
-            render_daily_revenue(sales_metrics)
-            render_monthly_orders(sales_metrics)
-            render_rankings(sales_metrics)
+        with sales_tab:
+            sales_metrics = report.get("sales_metrics")
 
-        else:
-            st.warning("Sales metrics are unavailable.")
+            if isinstance(sales_metrics, dict):
+                render_sales_kpis(sales_metrics)
+                render_monthly_revenue(sales_metrics)
+                render_daily_revenue(sales_metrics)
+                render_monthly_orders(sales_metrics)
+                render_rankings(sales_metrics)
+
+            else:
+                st.warning("Sales metrics are unavailable.")
+
+        with quality_tab:
+            render_data_quality(report)
 
         with st.expander("Dataset Metadata"):
             st.json(report.get("metadata", {}))

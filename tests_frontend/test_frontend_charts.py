@@ -8,6 +8,7 @@ from frontend.charts import (
     build_top_revenue_products_chart,
     build_top_selling_products_chart,
     build_top_revenue_customers_chart,
+    build_cleaning_distribution_chart,
 )
 
 
@@ -211,3 +212,96 @@ def test_ranking_chart_dynamic_height():
 
     assert figure.layout.height == 420
     assert len(figure.data[0].x) == 10
+
+@pytest.mark.parametrize(
+    "metrics",
+    [
+        None,
+        [],
+        {},
+        {
+            "raw_rows": 6,
+            "cleaned_rows": 3,
+        },
+        {
+            "raw_rows": True,
+            "cleaned_rows": 1,
+            "removed_rows": 0,
+        },
+        {
+            "raw_rows": 6,
+            "cleaned_rows": 3.0,
+            "removed_rows": 3,
+        },
+        {
+            "raw_rows": 6,
+            "cleaned_rows": 3,
+            "removed_rows": "3",
+        },
+        {
+            "raw_rows": 6,
+            "cleaned_rows": -1,
+            "removed_rows": 7,
+        },
+        {
+            "raw_rows": 0,
+            "cleaned_rows": 0,
+            "removed_rows": 0,
+        },
+        {
+            "raw_rows": 6,
+            "cleaned_rows": 3,
+            "removed_rows": 2,
+        },
+    ],
+)
+def test_cleaning_distribution_rejects_invalid_metrics(
+    metrics,
+):
+    assert build_cleaning_distribution_chart(
+        metrics
+    ) is None
+
+
+@pytest.mark.parametrize(
+    "raw_rows, cleaned_rows, removed_rows",
+    [
+        (6, 3, 3),
+        (4, 4, 0),
+        (3, 0, 3),
+        (10000, 9703, 297),
+    ],
+)
+def test_cleaning_distribution_chart(
+    raw_rows,
+    cleaned_rows,
+    removed_rows,
+):
+    metrics = {
+        "raw_rows": raw_rows,
+        "cleaned_rows": cleaned_rows,
+        "removed_rows": removed_rows,
+    }
+
+    figure = build_cleaning_distribution_chart(metrics)
+
+    assert figure is not None
+    assert len(figure.data) == 1
+
+    trace = figure.data[0]
+
+    assert trace.type == "pie"
+    assert trace.hole == 0.55
+
+    assert list(trace.labels) == [
+        "Retained Rows",
+        "Removed Rows",
+    ]
+
+    assert list(trace.values) == [
+        cleaned_rows,
+        removed_rows,
+    ]
+
+    assert trace.sort is False
+    assert figure.layout.showlegend is True

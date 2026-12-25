@@ -253,3 +253,129 @@ def test_render_rankings(
         assert call.kwargs["config"] == {
             "displaylogo": False,
         }
+
+def test_render_data_quality_complete(mock_chart_ui):
+    ui = mock_chart_ui
+    metric_columns = []
+
+    def create_columns(count):
+        columns = [Mock() for _ in range(count)]
+        metric_columns.extend(columns)
+        return columns
+
+    ui.columns.side_effect = create_columns
+
+    report = {
+        "quality_metrics": {
+            "total_rows": 6,
+            "total_columns": 10,
+            "missing_values": 1,
+            "duplicate_rows": 1,
+            "invalid_quantity": 1,
+            "invalid_price": 1,
+        },
+        "cleaning_metrics": {
+            "raw_rows": 6,
+            "cleaned_rows": 3,
+            "removed_rows": 3,
+            "retention_rate": 50.0,
+            "remaining_duplicates": 0,
+            "remaining_missing_customers": 1,
+        },
+    }
+
+    components.render_data_quality(report)
+
+    expected_metrics = [
+        ("Total Rows", "6"),
+        ("Analyzed Columns", "10"),
+        ("Missing Values", "1"),
+        ("Duplicate Rows", "1"),
+        ("Invalid Quantity", "1"),
+        ("Invalid Price", "1"),
+        ("Raw Rows", "6"),
+        ("Cleaned Rows", "3"),
+        ("Removed Rows", "3"),
+        ("Retention Rate", "50.00%"),
+        ("Remaining Duplicates", "0"),
+        ("Missing Customers", "1"),
+    ]
+
+    assert len(metric_columns) == 12
+
+    for column, (label, value) in zip(
+        metric_columns,
+        expected_metrics,
+        strict=True,
+    ):
+        column.metric.assert_called_once_with(
+            label=label,
+            value=value,
+            border=True,
+        )
+
+    assert [
+        call.args[0]
+        for call in ui.columns.call_args_list
+    ] == [3, 3, 4, 2]
+
+    ui.plotly_chart.assert_called_once()
+
+    assert (
+        ui.plotly_chart.call_args.kwargs["key"]
+        == "cleaning_distribution_chart"
+    )
+
+    ui.info.assert_not_called()
+
+
+def test_render_data_quality_missing_metrics(mock_chart_ui):
+    ui = mock_chart_ui
+
+    components.render_data_quality({})
+
+    ui.info.assert_any_call(
+        "Data quality metrics are unavailable."
+    )
+
+    ui.info.assert_any_call(
+        "Cleaning metrics are unavailable."
+    )
+
+    assert ui.info.call_count == 2
+
+    ui.columns.assert_not_called()
+    ui.plotly_chart.assert_not_called()
+
+
+def test_render_data_quality_incomplete_metrics(mock_chart_ui):
+    ui = mock_chart_ui
+    metric_columns = []
+
+    def create_columns(count):
+        columns = [Mock() for _ in range(count)]
+        metric_columns.extend(columns)
+        return columns
+
+    ui.columns.side_effect = create_columns
+
+    report = {
+        "quality_metrics": {},
+        "cleaning_metrics": {},
+    }
+
+    components.render_data_quality(report)
+
+    assert len(metric_columns) == 12
+
+    for column in metric_columns:
+        assert (
+            column.metric.call_args.kwargs["value"]
+            == "—"
+        )
+
+    ui.info.assert_called_once_with(
+        "Row retention data is unavailable."
+    )
+
+    ui.plotly_chart.assert_not_called()
