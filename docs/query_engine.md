@@ -1,7 +1,9 @@
 # Structured Query Engine
 
-InsightAI — Phase 5: API and SQL Integration  
-Development session: December 24–25, 2026  
+InsightAI — Phase 5: API and SQL Integration
+
+Development session: December 24–25, 2026
+
 Latest verified local test run: December 25, 2026 (Türkiye local time)
 
 ## Purpose and scope
