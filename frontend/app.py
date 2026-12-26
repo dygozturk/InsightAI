@@ -18,6 +18,11 @@ from frontend.components import (
     render_data_quality,
 )
 
+from frontend.query_builder import (
+    render_query_builder,
+    render_query_results,
+)
+
 ENGINE_LABELS = {
     "pandas": "Pandas",
     "duckdb": "DuckDB",
@@ -32,6 +37,9 @@ def initialize_session_state() -> None:
         "analysis_selection": None,
         "analysis_report": None,
         "analysis_error": None,
+        "query_selection": None,
+        "query_result": None,
+        "query_error": None,
     }
 
     for key, value in defaults.items():
@@ -47,6 +55,55 @@ def reset_analysis(
     st.session_state["analysis_report"] = None
     st.session_state["analysis_error"] = None
 
+def reset_query(
+    selection: tuple[str, str] | None = None,
+) -> None:
+    """Clear results from a previous analytical query."""
+
+    st.session_state["query_selection"] = selection
+    st.session_state["query_result"] = None
+    st.session_state["query_error"] = None
+
+
+def render_query_tab(
+    client: InsightAPIClient,
+    filename: str,
+    content: bytes,
+) -> None:
+    """Render the query builder and manage query execution."""
+
+    plan = render_query_builder()
+
+    if plan is not None:
+        reset_query(
+            st.session_state["query_selection"]
+        )
+
+        try:
+            with st.spinner("Executing query..."):
+                result = client.query_dataset(
+                    filename,
+                    content,
+                    plan,
+                )
+
+            st.session_state["query_result"] = result
+
+        except APIClientError as exc:
+            st.session_state["query_error"] = exc.detail
+
+    result = st.session_state["query_result"]
+    error = st.session_state["query_error"]
+
+    if error is not None:
+        st.error(error)
+
+    elif result is not None:
+        st.caption(
+            "Results reflect the last submitted query."
+        )
+
+        render_query_results(result)
 
 def main() -> None:
     """Render the InsightAI dashboard."""
@@ -135,6 +192,7 @@ def main() -> None:
 
     if uploaded_file is None:
         reset_analysis()
+        reset_query()
 
         st.info(
             "Upload a CSV or XLSX dataset "
@@ -145,14 +203,21 @@ def main() -> None:
 
     content = uploaded_file.getvalue()
 
-    selection = (
+    dataset_selection = (
         uploaded_file.name,
         hashlib.sha256(content).hexdigest(),
+    )
+
+    selection = (
+        *dataset_selection,
         engine,
     )
 
     if st.session_state["analysis_selection"] != selection:
         reset_analysis(selection)
+
+    if st.session_state["query_selection"] != dataset_selection:
+        reset_query(dataset_selection)
 
     if analyze_clicked:
         reset_analysis(selection)
@@ -173,21 +238,26 @@ def main() -> None:
     report = st.session_state["analysis_report"]
     error = st.session_state["analysis_error"]
 
-    if error is not None:
-        st.error(error)
+    sales_tab, quality_tab, query_tab = st.tabs(
+        [
+            "Sales Analytics",
+            "Data Quality",
+            "Query Builder",
+        ]
+    )
 
-    elif report is not None:
-        st.success("Analysis completed successfully.")
+    with sales_tab:
 
-        st.caption(
-            f"Analytics engine: {ENGINE_LABELS[engine]}"
-        )
+        if error is not None:
+            st.error(error)
 
-        sales_tab, quality_tab = st.tabs(
-            ["Sales Analytics", "Data Quality"]
-        )
+        elif report is not None:
+            st.success("Analysis completed successfully.")
 
-        with sales_tab:
+            st.caption(
+                f"Analytics engine: {ENGINE_LABELS[engine]}"
+            )
+
             sales_metrics = report.get("sales_metrics")
 
             if isinstance(sales_metrics, dict):
@@ -200,15 +270,28 @@ def main() -> None:
             else:
                 st.warning("Sales metrics are unavailable.")
 
-        with quality_tab:
+        else:
+            st.info("Select Run analysis to begin.")
+
+    with quality_tab:
+
+        if report is not None:
             render_data_quality(report)
 
-        with st.expander("Dataset Metadata"):
-            st.json(report.get("metadata", {}))
+            with st.expander("Dataset Metadata"):
+                st.json(report.get("metadata", {}))
 
-    else:
-        st.info("Select Run analysis to begin.")
+        else:
+            st.info(
+                "Run analysis to view data quality metrics."
+            )
 
+    with query_tab:
+        render_query_tab(
+            client,
+            uploaded_file.name,
+            content,
+        )
 
 if __name__ == "__main__":
     main()

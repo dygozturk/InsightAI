@@ -82,7 +82,7 @@ def test_initial_dashboard(dashboard):
     assert at.session_state["api_status"] is None
     assert at.session_state["analysis_report"] is None
     assert at.session_state["analysis_selection"] is None
-    assert at.selectbox[0].value == "pandas"
+    assert at.sidebar.selectbox[0].value == "pandas"
 
     assert "Sales Overview" in [
         title.value for title in at.title
@@ -216,7 +216,7 @@ def test_selection_change_clears_report(
     assert at.session_state["analysis_report"] is not None
 
     if change == "engine":
-        at.selectbox[0].select_index(1).run()
+        at.sidebar.selectbox[0].select_index(1).run()
 
     elif change == "content":
         upload_dataset(
@@ -376,7 +376,7 @@ def test_analysis_renders_all_charts(dashboard):
     client.analyze_dataset.assert_called_once()
 
     # A new engine selection must clear old results.
-    at.selectbox[0].select_index(1).run()
+    at.sidebar.selectbox[0].select_index(1).run()
 
     assert not at.exception
     assert len(at.metric) == 0
@@ -416,6 +416,7 @@ def test_analysis_renders_data_quality(dashboard):
     assert [tab.label for tab in at.tabs] == [
         "Sales Analytics",
         "Data Quality",
+        "Query Builder",
     ]
 
     metrics = {
@@ -452,8 +453,266 @@ def test_analysis_renders_data_quality(dashboard):
     client.analyze_dataset.assert_called_once()
 
     # Switching engines must clear previous results.
-    at.selectbox[0].select_index(1).run()
+    at.sidebar.selectbox[0].select_index(1).run()
 
     assert not at.exception
     assert len(at.metric) == 0
     assert len(at.get("plotly_chart")) == 0
+
+def make_query_response():
+    """Create a valid analytical query response."""
+
+    return {
+        "metadata": {
+            "source": "sales.csv",
+            "raw_rows": 4,
+            "cleaned_rows": 4,
+            "result_rows": 1,
+        },
+        "query_plan": {
+            "metric": "total_units_sold",
+            "group_by": "stock_code",
+            "filters": {
+                "country": "Turkey",
+                "stock_code": "85050",
+            },
+            "sort_direction": "desc",
+            "limit": 100,
+        },
+        "columns": [
+            "stock_code",
+            "total_units_sold",
+        ],
+        "rows": [
+            {
+                "stock_code": "85050",
+                "total_units_sold": 3,
+            },
+        ],
+    }
+
+
+def submit_dashboard_query(at):
+    """Submit a structured query through the dashboard."""
+
+    at.selectbox(
+        key="query_metric"
+    ).select_index(2)
+
+    at.selectbox(
+        key="query_group_by"
+    ).select_index(2)
+
+    at.text_input(
+        key="query_country"
+    ).set_value(" Turkey ")
+
+    at.text_input(
+        key="query_stock_code"
+    ).set_value("85050")
+
+    at.selectbox(
+        key="query_sort_direction"
+    ).select_index(0)
+
+    at.number_input(
+        key="query_limit"
+    ).set_value(100)
+
+    next(
+        button
+        for button in at.button
+        if button.label == "Run query"
+    ).click().run()
+
+
+def test_query_executes_without_sales_analysis(dashboard):
+    at, client = dashboard
+
+    response = make_query_response()
+
+    client.query_dataset.return_value = response
+
+    upload_dataset(at)
+
+    client.query_dataset.assert_not_called()
+    client.analyze_dataset.assert_not_called()
+
+    submit_dashboard_query(at)
+
+    assert not at.exception
+
+    client.query_dataset.assert_called_once_with(
+        "sales.csv",
+        FILE_CONTENT,
+        response["query_plan"],
+    )
+
+    client.analyze_dataset.assert_not_called()
+
+    assert at.session_state["query_result"] == response
+    assert at.session_state["query_error"] is None
+
+    frame = at.dataframe[0].value
+
+    assert list(frame.columns) == [
+        "Stock Code",
+        "Units Sold",
+    ]
+
+    assert frame.to_dict("records") == [
+        {
+            "Stock Code": "85050",
+            "Units Sold": 3,
+        }
+    ]
+
+
+def test_query_survives_unrelated_dashboard_actions(
+    dashboard,
+):
+    at, client = dashboard
+
+    response = make_query_response()
+
+    client.query_dataset.return_value = response
+
+    upload_dataset(at)
+
+    submit_dashboard_query(at)
+
+    click_button(at, "Check API status")
+
+    assert at.session_state["query_result"] == response
+
+    click_button(at, "Run analysis")
+
+    assert at.session_state["analysis_report"] is not None
+    assert at.session_state["query_result"] == response
+
+    at.sidebar.selectbox[0].select_index(1).run()
+
+    assert not at.exception
+
+    assert at.session_state["analysis_report"] is None
+    assert at.session_state["query_result"] == response
+    assert at.session_state["query_error"] is None
+
+    client.query_dataset.assert_called_once()
+
+
+def test_query_error_and_successful_retry(dashboard):
+    from frontend.api_client import APIClientError
+
+    at, client = dashboard
+
+    response = make_query_response()
+
+    client.query_dataset.side_effect = [
+        response,
+        APIClientError(
+            "connection_error",
+            "Query failed.",
+        ),
+        response,
+    ]
+
+    upload_dataset(at)
+
+    submit_dashboard_query(at)
+
+    assert at.session_state["query_result"] == response
+
+    submit_dashboard_query(at)
+
+    assert not at.exception
+    assert at.session_state["query_result"] is None
+    assert at.session_state["query_error"] == "Query failed."
+
+    assert any(
+        error.value == "Query failed."
+        for error in at.error
+    )
+
+    submit_dashboard_query(at)
+
+    assert not at.exception
+    assert at.session_state["query_result"] == response
+    assert at.session_state["query_error"] is None
+
+    assert client.query_dataset.call_count == 3
+
+
+def test_dashboard_query_empty_result(dashboard):
+    at, client = dashboard
+
+    response = make_query_response()
+
+    response["rows"] = []
+    response["metadata"]["result_rows"] = 0
+
+    client.query_dataset.return_value = response
+
+    upload_dataset(at)
+
+    submit_dashboard_query(at)
+
+    assert not at.exception
+    assert at.session_state["query_result"] == response
+    assert at.session_state["query_error"] is None
+
+    assert any(
+        info.value == "No rows match the executed query."
+        for info in at.info
+    )
+
+    assert len(at.dataframe) == 0
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "filename",
+        "content",
+        "remove",
+    ],
+)
+def test_query_resets_when_dataset_changes(
+    dashboard,
+    change,
+):
+    at, client = dashboard
+
+    response = make_query_response()
+
+    client.query_dataset.return_value = response
+
+    upload_dataset(at)
+
+    submit_dashboard_query(at)
+
+    assert at.session_state["query_result"] == response
+
+    if change == "filename":
+        upload_dataset(
+            at,
+            filename="another_sales.csv",
+        )
+
+    elif change == "content":
+        upload_dataset(
+            at,
+            content=FILE_CONTENT + b"\n",
+        )
+
+    else:
+        at.file_uploader[0].set_value(None).run()
+
+    assert not at.exception
+
+    assert at.session_state["query_result"] is None
+    assert at.session_state["query_error"] is None
+
+    assert len(at.dataframe) == 0
+
+    client.query_dataset.assert_called_once()
