@@ -1,36 +1,60 @@
 """Structured query builder for the InsightAI dashboard."""
 
+from functools import partial
+
 import pandas as pd
 import streamlit as st
 
+from frontend.i18n import (
+    DEFAULT_LANGUAGE,
+    translate,
+)
+
+from frontend.formatters import (
+    MISSING_VALUE,
+    format_number,
+    get_number_separators,
+)
 
 METRIC_LABELS = {
-    "total_revenue": "Total Revenue",
-    "total_orders": "Total Orders",
-    "total_units_sold": "Units Sold",
-    "row_count": "Row Count",
+    "total_revenue": "metric.total_revenue",
+    "total_orders": "metric.total_orders",
+    "total_units_sold": "metric.total_units_sold",
+    "row_count": "metric.row_count",
 }
 
 GROUP_BY_LABELS = {
-    "none": "No grouping",
-    "country": "Country",
-    "stock_code": "Stock Code",
+    "none": "query.no_grouping",
+    "country": "field.country",
+    "stock_code": "field.stock_code",
 }
 
 SORT_LABELS = {
-    "desc": "Descending",
-    "asc": "Ascending",
+    "desc": "query.sort_descending",
+    "asc": "query.sort_ascending",
 }
 
 RESULT_COLUMN_LABELS = {
     **METRIC_LABELS,
-    "country": "Country",
-    "stock_code": "Stock Code",
+    "country": "field.country",
+    "stock_code": "field.stock_code",
 }
 
 DEFAULT_QUERY_LIMIT = 100
 MAX_QUERY_LIMIT = 1000
 MAX_FILTER_LENGTH = 200
+
+
+def _translate_labels(
+    labels: dict[str, str],
+    language: str,
+) -> dict[str, str]:
+    """Translate display labels without changing their keys."""
+
+    return {
+        key: translate(label, language)
+        for key, label in labels.items()
+    }
 
 
 def build_query_plan(
@@ -63,55 +87,77 @@ def build_query_plan(
     }
 
 
-def render_query_builder() -> dict | None:
+def render_query_builder(
+    language: str = DEFAULT_LANGUAGE,
+) -> dict | None:
     """Render the query form and return a submitted plan."""
 
-    st.subheader("Dynamic Query Builder")
+    t = partial(translate, language=language)
 
-    st.caption(
-        "Build analytical queries without writing SQL. "
-        "Queries use DuckDB independently of the sales analytics engine."
+    metric_labels = _translate_labels(
+        METRIC_LABELS,
+        language,
     )
+
+    group_by_labels = _translate_labels(
+        GROUP_BY_LABELS,
+        language,
+    )
+
+    sort_labels = _translate_labels(
+        SORT_LABELS,
+        language,
+    )
+
+    st.subheader(t("query.title"))
+
+    st.caption(t("query.description"))
 
     with st.form("query_builder_form"):
 
         metric = st.selectbox(
-            "Metric",
+            t("query.metric"),
             options=list(METRIC_LABELS),
-            format_func=METRIC_LABELS.__getitem__,
+            format_func=metric_labels.__getitem__,
             key="query_metric",
         )
 
         group_by = st.selectbox(
-            "Group by",
+            t("query.group_by"),
             options=list(GROUP_BY_LABELS),
-            format_func=GROUP_BY_LABELS.__getitem__,
+            format_func=group_by_labels.__getitem__,
             key="query_group_by",
         )
 
         country = st.text_input(
-            "Country filter",
+            t("query.country_filter"),
             max_chars=MAX_FILTER_LENGTH,
-            placeholder="Example: France",
+            placeholder=t(
+                "query.example",
+                value="France",
+            ),
             key="query_country",
         )
 
         stock_code = st.text_input(
-            "Stock code filter",
+            t("query.stock_code_filter"),
             max_chars=MAX_FILTER_LENGTH,
-            placeholder="Example: 85048",
+            placeholder=t(
+                "query.example",
+                value="85048",
+            ),
             key="query_stock_code",
         )
 
         sort_direction = st.selectbox(
-            "Sort order",
+            t("query.sort_order"),
             options=list(SORT_LABELS),
-            format_func=SORT_LABELS.__getitem__,
+            format_func=sort_labels.__getitem__,
             key="query_sort_direction",
         )
 
         limit = st.number_input(
-            "Result limit",
+            t("query.result_limit"),
             min_value=1,
             max_value=MAX_QUERY_LIMIT,
             value=DEFAULT_QUERY_LIMIT,
@@ -120,7 +166,7 @@ def render_query_builder() -> dict | None:
         )
 
         submitted = st.form_submit_button(
-            "Run query",
+            t("query.run"),
             type="primary",
         )
 
@@ -135,6 +181,7 @@ def render_query_builder() -> dict | None:
         sort_direction=sort_direction,
         limit=int(limit),
     )
+
 
 def build_query_result_frame(
     result: dict,
@@ -175,37 +222,74 @@ def build_query_result_frame(
     )
 
 
-def render_query_results(result: dict) -> None:
-    """Render the results of an executed analytical query."""
+def render_query_results(
+    result: dict,
+    language: str = DEFAULT_LANGUAGE,
+) -> None:
+    """Render localized results of an analytical query."""
 
-    st.subheader("Query Results")
+    t = partial(translate, language=language)
+
+    st.subheader(t("query.results"))
 
     frame = build_query_result_frame(result)
 
     if frame is None:
-        st.error("Invalid query result format.")
+        st.error(t("query.invalid_result"))
         return
 
     st.caption(
-        f"Returned rows: {len(frame):,}"
+        t(
+            "query.returned_rows",
+            count=format_number(
+                len(frame),
+                language=language,
+            ),
+        )
     )
 
     if frame.empty:
-        st.info("No rows match the executed query.")
+        st.info(t("query.empty_result"))
 
     else:
+        column_labels = _translate_labels(
+            RESULT_COLUMN_LABELS,
+            language,
+        )
+
         display_frame = frame.rename(
-            columns=RESULT_COLUMN_LABELS,
+            columns=column_labels,
+        )
+
+        numeric_formats = {
+            column_labels[column]: (
+                "{:,.2f}"
+                if column == "total_revenue"
+                else "{:,}"
+            )
+            for column in frame.columns
+            if column in METRIC_LABELS
+        }
+
+        decimal_separator, thousands_separator = (
+            get_number_separators(language)
+        )
+
+        styled_frame = display_frame.style.format(
+            formatter=numeric_formats,
+            na_rep=MISSING_VALUE,
+            decimal=decimal_separator,
+            thousands=thousands_separator,
         )
 
         st.dataframe(
-            display_frame,
+            styled_frame,
             width="stretch",
             hide_index=True,
         )
 
-    with st.expander("Executed Query Plan"):
+    with st.expander(t("query.executed_plan")):
         st.json(result.get("query_plan", {}))
 
-    with st.expander("Query Metadata"):
+    with st.expander(t("query.metadata")):
         st.json(result.get("metadata", {}))

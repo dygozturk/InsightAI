@@ -13,43 +13,63 @@ from frontend.charts import (
     build_cleaning_distribution_chart,
 )
 
-from frontend.formatters import format_number
+from frontend.formatters import (
+    MISSING_VALUE,
+    format_number,
+    format_percentage,
+)
+
+from frontend.i18n import (
+    DEFAULT_LANGUAGE,
+    translate,
+)
 
 
 SALES_KPIS = (
-    ("Total Revenue", "total_revenue", 2, ""),
-    ("Total Orders", "total_orders", 0, ""),
-    ("Units Sold", "total_units_sold", 0, ""),
-    ("Average Order Value", "average_order_value", 2, ""),
+    ("metric.total_revenue", "total_revenue", 2, ""),
+    ("metric.total_orders", "total_orders", 0, ""),
+    ("metric.total_units_sold", "total_units_sold", 0, ""),
+    ("metric.average_order_value", "average_order_value", 2, ""),
 )
 
 QUALITY_KPIS = (
-    ("Total Rows", "total_rows", 0, ""),
-    ("Analyzed Columns", "total_columns", 0, ""),
-    ("Missing Values", "missing_values", 0, ""),
-    ("Duplicate Rows", "duplicate_rows", 0, ""),
-    ("Invalid Quantity", "invalid_quantity", 0, ""),
-    ("Invalid Price", "invalid_price", 0, ""),
+    ("metric.total_rows", "total_rows", 0, ""),
+    ("metric.total_columns", "total_columns", 0, ""),
+    ("metric.missing_values", "missing_values", 0, ""),
+    ("metric.duplicate_rows", "duplicate_rows", 0, ""),
+    ("metric.invalid_quantity", "invalid_quantity", 0, ""),
+    ("metric.invalid_price", "invalid_price", 0, ""),
 )
 
 CLEANING_KPIS = (
-    ("Raw Rows", "raw_rows", 0, ""),
-    ("Cleaned Rows", "cleaned_rows", 0, ""),
-    ("Removed Rows", "removed_rows", 0, ""),
-    ("Retention Rate", "retention_rate", 2, "%"),
+    ("metric.raw_rows", "raw_rows", 0, ""),
+    ("metric.cleaned_rows", "cleaned_rows", 0, ""),
+    ("metric.removed_rows", "removed_rows", 0, ""),
+    ("metric.retention_rate", "retention_rate", 2, "%"),
 )
 
 REMAINING_QUALITY_KPIS = (
-    ("Remaining Duplicates", "remaining_duplicates", 0, ""),
-    ("Missing Customers", "remaining_missing_customers", 0, ""),
+    (
+        "metric.remaining_duplicates",
+        "remaining_duplicates",
+        0,
+        "",
+    ),
+    (
+        "metric.remaining_missing_customers",
+        "remaining_missing_customers",
+        0,
+        "",
+    ),
 )
 
 
 def _render_kpi_cards(
     metrics: dict,
     definitions: tuple,
+    language: str = DEFAULT_LANGUAGE,
 ) -> None:
-    """Render reusable metric cards."""
+    """Render localized reusable metric cards."""
 
     columns = st.columns(len(definitions))
 
@@ -58,45 +78,66 @@ def _render_kpi_cards(
         definitions,
         strict=True,
     ):
-        label, key, decimal_places, suffix = definition
+        label_key, key, decimal_places, suffix = definition
 
-        value = format_number(
-            metrics.get(key),
-            decimal_places,
-        )
+        if suffix == "%":
+            value = format_percentage(
+                metrics.get(key),
+                decimal_places,
+                language=language,
+            )
 
-        if value != "—":
-            value += suffix
+        else:
+            value = format_number(
+                metrics.get(key),
+                decimal_places,
+                language=language,
+            )
+
+            if value != MISSING_VALUE:
+                value += suffix
 
         column.metric(
-            label=label,
+            label=translate(label_key, language),
             value=value,
             border=True,
         )
 
-
-def render_sales_kpis(sales_metrics: dict) -> None:
+def render_sales_kpis(
+    sales_metrics: dict,
+    language: str = DEFAULT_LANGUAGE,
+) -> None:
     """Render the primary sales KPI cards."""
 
     _render_kpi_cards(
         sales_metrics,
         SALES_KPIS,
+        language=language,
     )
 
 
 def render_monthly_revenue(
     sales_metrics: dict,
+    language: str = DEFAULT_LANGUAGE,
 ) -> None:
     """Render the monthly revenue chart."""
 
     figure = build_monthly_revenue_chart(
         sales_metrics.get("monthly_revenue"),
+        language=language,
     )
 
-    st.subheader("Monthly Revenue")
+    st.subheader(
+        translate("chart.monthly_revenue", language)
+    )
 
     if figure is None:
-        st.info("Monthly revenue data is unavailable.")
+        st.info(
+            translate(
+                "chart.monthly_revenue_unavailable",
+                language,
+            )
+        )
         return
 
     st.plotly_chart(
@@ -107,22 +148,32 @@ def render_monthly_revenue(
     )
 
     st.caption(
-        "Only months present in the dataset are shown."
+        translate("chart.observed_months", language)
     )
+
 
 def render_daily_revenue(
     sales_metrics: dict,
+    language: str = DEFAULT_LANGUAGE,
 ) -> None:
     """Render the daily revenue chart."""
 
     figure = build_daily_revenue_chart(
         sales_metrics.get("daily_revenue"),
+        language=language,
     )
 
-    st.subheader("Daily Revenue")
+    st.subheader(
+        translate("chart.daily_revenue", language)
+    )
 
     if figure is None:
-        st.info("Daily revenue data is unavailable.")
+        st.info(
+            translate(
+                "chart.daily_revenue_unavailable",
+                language,
+            )
+        )
         return
 
     st.plotly_chart(
@@ -133,23 +184,32 @@ def render_daily_revenue(
     )
 
     st.caption(
-        "The line connects observed dates. "
-        "Missing dates are not filled with zero."
+        translate("chart.observed_dates", language)
     )
+
 
 def render_monthly_orders(
     sales_metrics: dict,
+    language: str = DEFAULT_LANGUAGE,
 ) -> None:
     """Render the monthly orders chart."""
 
     figure = build_monthly_orders_chart(
         sales_metrics.get("monthly_orders"),
+        language=language,
     )
 
-    st.subheader("Monthly Orders")
+    st.subheader(
+        translate("chart.monthly_orders", language)
+    )
 
     if figure is None:
-        st.info("Monthly orders data is unavailable.")
+        st.info(
+            translate(
+                "chart.monthly_orders_unavailable",
+                language,
+            )
+        )
         return
 
     st.plotly_chart(
@@ -160,20 +220,26 @@ def render_monthly_orders(
     )
 
     st.caption(
-        "Only months present in the dataset are shown."
+        translate("chart.observed_months", language)
     )
+
 
 def _render_ranking_chart(
     title: str,
     figure: go.Figure | None,
     key: str,
+    language: str = DEFAULT_LANGUAGE,
 ) -> None:
     """Render a ranking chart or its empty state."""
 
-    st.subheader(title)
+    st.subheader(
+        translate(title, language)
+    )
 
     if figure is None:
-        st.info("Ranking data is unavailable.")
+        st.info(
+            translate("chart.ranking_unavailable", language)
+        )
         return
 
     st.plotly_chart(
@@ -186,73 +252,100 @@ def _render_ranking_chart(
 
 def render_rankings(
     sales_metrics: dict,
+    language: str = DEFAULT_LANGUAGE,
 ) -> None:
     """Render product and customer ranking charts."""
 
     _render_ranking_chart(
-        "Top Revenue Products",
+        "chart.top_revenue_products",
         build_top_revenue_products_chart(
             sales_metrics.get("top_revenue_products"),
+            language=language,
         ),
         "top_revenue_products_chart",
+        language=language,
     )
 
     _render_ranking_chart(
-        "Top Selling Products",
+        "chart.top_selling_products",
         build_top_selling_products_chart(
             sales_metrics.get("top_selling_products"),
+            language=language,
         ),
         "top_selling_products_chart",
+        language=language,
     )
 
     _render_ranking_chart(
-        "Top Revenue Customers",
+        "chart.top_revenue_customers",
         build_top_revenue_customers_chart(
             sales_metrics.get("top_revenue_customers"),
+            language=language,
         ),
         "top_revenue_customers_chart",
+        language=language,
     )
 
-def render_data_quality(report: dict) -> None:
+def render_data_quality(
+    report: dict,
+    language: str = DEFAULT_LANGUAGE,
+) -> None:
     """Render data quality and cleaning results."""
 
     quality_metrics = report.get("quality_metrics")
     cleaning_metrics = report.get("cleaning_metrics")
 
-    st.subheader("Pre-cleaning Data Quality")
+    st.subheader(
+        translate("quality.pre_cleaning", language)
+    )
 
     if isinstance(quality_metrics, dict):
         _render_kpi_cards(
             quality_metrics,
             QUALITY_KPIS[:3],
+            language=language,
         )
 
         _render_kpi_cards(
             quality_metrics,
             QUALITY_KPIS[3:],
+            language=language,
         )
 
     else:
-        st.info("Data quality metrics are unavailable.")
+        st.info(
+            translate("quality.unavailable", language)
+        )
 
     st.divider()
 
-    st.subheader("Cleaning Summary")
+    st.subheader(
+        translate("quality.cleaning_summary", language)
+    )
 
     if isinstance(cleaning_metrics, dict):
         _render_kpi_cards(
             cleaning_metrics,
             CLEANING_KPIS,
+            language=language,
         )
 
-        st.subheader("Row Retention")
+        st.subheader(
+            translate("chart.row_retention", language)
+        )
 
         figure = build_cleaning_distribution_chart(
             cleaning_metrics,
+            language=language,
         )
 
         if figure is None:
-            st.info("Row retention data is unavailable.")
+            st.info(
+                translate(
+                    "chart.row_retention_unavailable",
+                    language,
+                )
+            )
 
         else:
             st.plotly_chart(
@@ -262,12 +355,17 @@ def render_data_quality(report: dict) -> None:
                 config={"displaylogo": False},
             )
 
-        st.subheader("Remaining Quality Checks")
+        st.subheader(
+            translate("quality.remaining_checks", language)
+        )
 
         _render_kpi_cards(
             cleaning_metrics,
             REMAINING_QUALITY_KPIS,
+            language=language,
         )
 
     else:
-        st.info("Cleaning metrics are unavailable.")
+        st.info(
+            translate("quality.cleaning_unavailable", language)
+        )

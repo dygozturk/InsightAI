@@ -344,7 +344,9 @@ def test_render_query_results_success(ui):
 
     ui.dataframe.assert_called_once()
 
-    displayed_frame = ui.dataframe.call_args.args[0]
+    displayed_styler = ui.dataframe.call_args.args[0]
+
+    displayed_frame = displayed_styler.data
 
     expected = pd.DataFrame(
         {
@@ -357,6 +359,11 @@ def test_render_query_results_success(ui):
         displayed_frame,
         expected,
     )
+
+    rendered_html = displayed_styler.to_html()
+
+    assert "54.00" in rendered_html
+    assert "42.00" in rendered_html
 
     assert ui.dataframe.call_args.kwargs == {
         "width": "stretch",

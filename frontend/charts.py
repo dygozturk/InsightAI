@@ -2,6 +2,16 @@
 
 import plotly.graph_objects as go
 
+from frontend.i18n import (
+    DEFAULT_LANGUAGE,
+    translate,
+)
+
+from frontend.formatters import (
+    format_percentage,
+    get_date_format,
+    get_number_separators,
+)
 
 CHART_COLOR = "#14B8A6"
 
@@ -11,6 +21,7 @@ def _build_monthly_bar_chart(
     value_key: str,
     label: str,
     value_format: str,
+    language: str = DEFAULT_LANGUAGE,
 ) -> go.Figure | None:
     """Build a reusable monthly bar chart."""
 
@@ -48,8 +59,9 @@ def _build_monthly_bar_chart(
     )
 
     figure.update_layout(
+        separators="".join(get_number_separators(language)),
         height=340,
-        xaxis_title="Month",
+        xaxis_title=translate("field.month", language),
         yaxis_title=label,
         showlegend=False,
         margin=dict(
@@ -73,31 +85,37 @@ def _build_monthly_bar_chart(
 
 def build_monthly_revenue_chart(
     records: object,
+    language: str = DEFAULT_LANGUAGE,
 ) -> go.Figure | None:
     """Build the monthly revenue chart."""
 
     return _build_monthly_bar_chart(
         records,
         "Revenue",
-        "Revenue",
+        translate("field.revenue", language),
         ",.2f",
+        language=language,
     )
 
 
 def build_monthly_orders_chart(
     records: object,
+    language: str = DEFAULT_LANGUAGE,
 ) -> go.Figure | None:
     """Build the monthly orders chart."""
 
     return _build_monthly_bar_chart(
         records,
         "Orders",
-        "Orders",
+        translate("field.orders", language),
         ",d",
+        language=language,
     )
+
 
 def build_daily_revenue_chart(
     records: object,
+    language: str = DEFAULT_LANGUAGE,
 ) -> go.Figure | None:
     """Build a daily revenue line chart."""
 
@@ -119,6 +137,13 @@ def build_daily_revenue_chart(
         for row in sorted_records
     ]
 
+    revenue_label = translate(
+        "field.revenue",
+        language,
+    )
+
+    date_format = get_date_format(language)
+
     figure = go.Figure(
         data=[
             go.Scatter(
@@ -131,8 +156,8 @@ def build_daily_revenue_chart(
                 ),
                 marker=dict(size=6),
                 hovertemplate=(
-                    "%{x|%Y-%m-%d}<br>"
-                    "Revenue: %{y:,.2f}"
+                    f"%{{x|{date_format}}}<br>"
+                    f"{revenue_label}: %{{y:,.2f}}"
                     "<extra></extra>"
                 ),
             )
@@ -140,9 +165,10 @@ def build_daily_revenue_chart(
     )
 
     figure.update_layout(
+        separators="".join(get_number_separators(language)),
         height=340,
-        xaxis_title="Date",
-        yaxis_title="Revenue",
+        xaxis_title=translate("field.date", language),
+        yaxis_title=revenue_label,
         showlegend=False,
         margin=dict(
             l=20,
@@ -152,11 +178,15 @@ def build_daily_revenue_chart(
         ),
     )
 
-    figure.update_xaxes(type="date")
+    figure.update_xaxes(
+        type="date",
+        tickformat=date_format,
+    )
 
     figure.update_yaxes(rangemode="tozero")
 
     return figure
+
 
 def _build_ranking_chart(
     records: object,
@@ -166,6 +196,7 @@ def _build_ranking_chart(
     value_label: str,
     value_format: str,
     description_key: str | None = None,
+    language: str = DEFAULT_LANGUAGE,
 ) -> go.Figure | None:
     """Build a reusable horizontal ranking chart."""
 
@@ -190,12 +221,24 @@ def _build_ranking_chart(
     descriptions = None
 
     if description_key is not None:
+        unavailable = translate(
+            "common.not_available",
+            language,
+        )
+
         descriptions = [
-            row.get(description_key) or "Not available"
+            row.get(description_key) or unavailable
             for row in records
         ]
 
-        hovertemplate += "<br>Product: %{customdata}"
+        product_label = translate(
+            "field.product",
+            language,
+        )
+
+        hovertemplate += (
+            f"<br>{product_label}: %{{customdata}}"
+        )
 
     hovertemplate += "<extra></extra>"
 
@@ -213,6 +256,7 @@ def _build_ranking_chart(
     )
 
     figure.update_layout(
+        separators="".join(get_number_separators(language)),
         height=max(300, 80 + len(labels) * 34),
         xaxis_title=value_label,
         yaxis_title=category_label,
@@ -240,6 +284,7 @@ def _build_ranking_chart(
 
 def build_top_revenue_products_chart(
     records: object,
+    language: str = DEFAULT_LANGUAGE,
 ) -> go.Figure | None:
     """Build the top revenue products chart."""
 
@@ -247,15 +292,17 @@ def build_top_revenue_products_chart(
         records,
         "StockCode",
         "Revenue",
-        "Stock Code",
-        "Revenue",
+        translate("field.stock_code", language),
+        translate("field.revenue", language),
         ",.2f",
         description_key="Description",
+        language=language,
     )
 
 
 def build_top_selling_products_chart(
     records: object,
+    language: str = DEFAULT_LANGUAGE,
 ) -> go.Figure | None:
     """Build the top selling products chart."""
 
@@ -263,15 +310,17 @@ def build_top_selling_products_chart(
         records,
         "StockCode",
         "Quantity",
-        "Stock Code",
-        "Quantity",
+        translate("field.stock_code", language),
+        translate("field.quantity", language),
         ",d",
         description_key="Description",
+        language=language,
     )
 
 
 def build_top_revenue_customers_chart(
     records: object,
+    language: str = DEFAULT_LANGUAGE,
 ) -> go.Figure | None:
     """Build the top revenue customers chart."""
 
@@ -279,13 +328,16 @@ def build_top_revenue_customers_chart(
         records,
         "Customer ID",
         "Revenue",
-        "Customer ID",
-        "Revenue",
+        translate("field.customer_id", language),
+        translate("field.revenue", language),
         ",.2f",
+        language=language,
     )
+
 
 def build_cleaning_distribution_chart(
     cleaning_metrics: object,
+    language: str = DEFAULT_LANGUAGE,
 ) -> go.Figure | None:
     """Build a chart for retained and removed rows."""
 
@@ -310,12 +362,39 @@ def build_cleaning_distribution_chart(
     if cleaned_rows + removed_rows != raw_rows:
         return None
 
+    rows_label = translate(
+        "field.rows",
+        language,
+    )
+
+    share_label = translate(
+        "field.share",
+        language,
+    )
+
+    percentage_labels = [
+        format_percentage(
+            value / raw_rows * 100,
+            language=language,
+        )
+        for value in (
+            cleaned_rows,
+            removed_rows,
+        )
+    ]
+
     figure = go.Figure(
         data=[
             go.Pie(
                 labels=[
-                    "Retained Rows",
-                    "Removed Rows",
+                    translate(
+                        "chart.retained_rows",
+                        language,
+                    ),
+                    translate(
+                        "metric.removed_rows",
+                        language,
+                    ),
                 ],
                 values=[
                     cleaned_rows,
@@ -329,11 +408,12 @@ def build_cleaning_distribution_chart(
                         "#F59E0B",
                     ],
                 ),
-                textinfo="percent",
+                text=percentage_labels,
+                textinfo="text",
                 hovertemplate=(
                     "%{label}<br>"
-                    "Rows: %{value:,d}<br>"
-                    "Share: %{percent}"
+                    f"{rows_label}: %{{value:,d}}<br>"
+                    f"{share_label}: %{{text}}"
                     "<extra></extra>"
                 ),
             )
@@ -341,6 +421,7 @@ def build_cleaning_distribution_chart(
     )
 
     figure.update_layout(
+        separators="".join(get_number_separators(language)),
         height=340,
         showlegend=True,
         margin=dict(l=20, r=20, t=20, b=35),

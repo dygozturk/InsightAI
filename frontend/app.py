@@ -2,6 +2,8 @@
 
 import hashlib
 
+from functools import partial
+
 import streamlit as st
 
 from frontend.api_client import (
@@ -18,10 +20,17 @@ from frontend.components import (
     render_data_quality,
 )
 
+from frontend.i18n import (
+    DEFAULT_LANGUAGE,
+    LANGUAGE_LABELS,
+    translate,
+)
+
 from frontend.query_builder import (
     render_query_builder,
     render_query_results,
 )
+
 
 ENGINE_LABELS = {
     "pandas": "Pandas",
@@ -33,6 +42,7 @@ def initialize_session_state() -> None:
     """Initialize dashboard session values."""
 
     defaults = {
+        "language": DEFAULT_LANGUAGE,
         "api_status": None,
         "analysis_selection": None,
         "analysis_report": None,
@@ -55,6 +65,7 @@ def reset_analysis(
     st.session_state["analysis_report"] = None
     st.session_state["analysis_error"] = None
 
+
 def reset_query(
     selection: tuple[str, str] | None = None,
 ) -> None:
@@ -69,10 +80,15 @@ def render_query_tab(
     client: InsightAPIClient,
     filename: str,
     content: bytes,
+    language: str = DEFAULT_LANGUAGE,
 ) -> None:
     """Render the query builder and manage query execution."""
 
-    plan = render_query_builder()
+    t = partial(translate, language=language)
+
+    plan = render_query_builder(
+        language=language,
+    )
 
     if plan is not None:
         reset_query(
@@ -80,7 +96,7 @@ def render_query_tab(
         )
 
         try:
-            with st.spinner("Executing query..."):
+            with st.spinner(t("query.executing")):
                 result = client.query_dataset(
                     filename,
                     content,
@@ -99,11 +115,13 @@ def render_query_tab(
         st.error(error)
 
     elif result is not None:
-        st.caption(
-            "Results reflect the last submitted query."
+        st.caption(t("query.last_result"))
+
+        render_query_results(
+            result,
+            language=language,
         )
 
-        render_query_results(result)
 
 def main() -> None:
     """Render the InsightAI dashboard."""
@@ -117,30 +135,44 @@ def main() -> None:
 
     initialize_session_state()
 
+    language = st.session_state["language"]
+
+    t = partial(translate, language=language)
+
     client = InsightAPIClient()
 
     with st.sidebar:
         st.title("InsightAI")
-        st.caption("Intelligent Data Analysis Platform")
+        st.caption(t("app.tagline"))
+
+        st.selectbox(
+            t("sidebar.language"),
+            options=list(LANGUAGE_LABELS),
+            format_func=LANGUAGE_LABELS.__getitem__,
+            key="language",
+        )
 
         st.divider()
 
-        st.subheader("Backend Status")
+        st.subheader(t("sidebar.backend_status"))
 
-        if st.button("Check API status"):
+        if st.button(
+            t("sidebar.check_api_status"),
+            key="check_api_status",
+        ):
             try:
                 health = client.get_health()
 
                 if health.get("status") == "healthy":
                     st.session_state["api_status"] = (
                         "healthy",
-                        "Last check: API connected",
+                        "status.api_connected",
                     )
 
                 else:
                     st.session_state["api_status"] = (
                         "warning",
-                        "Unexpected API status.",
+                        "status.api_unexpected",
                     )
 
             except APIClientError as exc:
@@ -155,49 +187,46 @@ def main() -> None:
             status, message = api_status
 
             if status == "healthy":
-                st.success(message)
+                st.success(t(message))
 
             elif status == "warning":
-                st.warning(message)
+                st.warning(t(message))
 
             else:
                 st.error(message)
 
         st.divider()
 
-        st.subheader("Data Source")
+        st.subheader(t("sidebar.data_source"))
 
         uploaded_file = st.file_uploader(
-            "Upload a dataset",
+            t("sidebar.upload_dataset"),
             type=["csv", "xlsx"],
+            key="dataset_upload",
         )
 
         engine = st.selectbox(
-            "Analytics engine",
+            t("sidebar.analytics_engine"),
             options=list(ENGINE_LABELS),
             format_func=ENGINE_LABELS.__getitem__,
+            key="analytics_engine",
         )
 
         analyze_clicked = st.button(
-            "Run analysis",
+            t("sidebar.run_analysis"),
             type="primary",
             disabled=uploaded_file is None,
+            key="run_analysis",
         )
 
-    st.title("Sales Overview")
-    st.caption(
-        "Explore retail data and discover "
-        "actionable business insights."
-    )
+    st.title(t("dashboard.title"))
+    st.caption(t("dashboard.caption"))
 
     if uploaded_file is None:
         reset_analysis()
         reset_query()
 
-        st.info(
-            "Upload a CSV or XLSX dataset "
-            "from the sidebar to begin."
-        )
+        st.info(t("dashboard.upload_prompt"))
 
         return
 
@@ -223,7 +252,7 @@ def main() -> None:
         reset_analysis(selection)
 
         try:
-            with st.spinner("Analyzing dataset..."):
+            with st.spinner(t("analysis.running")):
                 report = client.analyze_dataset(
                     uploaded_file.name,
                     content,
@@ -240,9 +269,9 @@ def main() -> None:
 
     sales_tab, quality_tab, query_tab = st.tabs(
         [
-            "Sales Analytics",
-            "Data Quality",
-            "Query Builder",
+            t("tab.sales"),
+            t("tab.quality"),
+            t("tab.query"),
         ]
     )
 
@@ -252,46 +281,71 @@ def main() -> None:
             st.error(error)
 
         elif report is not None:
-            st.success("Analysis completed successfully.")
+            st.success(t("analysis.completed"))
 
             st.caption(
-                f"Analytics engine: {ENGINE_LABELS[engine]}"
+                t(
+                    "analysis.engine",
+                    engine=ENGINE_LABELS[engine],
+                )
             )
 
             sales_metrics = report.get("sales_metrics")
 
             if isinstance(sales_metrics, dict):
-                render_sales_kpis(sales_metrics)
-                render_monthly_revenue(sales_metrics)
-                render_daily_revenue(sales_metrics)
-                render_monthly_orders(sales_metrics)
-                render_rankings(sales_metrics)
+                render_sales_kpis(
+                    sales_metrics,
+                    language=language,
+                )
+
+                render_monthly_revenue(
+                    sales_metrics,
+                    language=language,
+                )
+
+                render_daily_revenue(
+                    sales_metrics,
+                    language=language,
+                )
+
+                render_monthly_orders(
+                    sales_metrics,
+                    language=language,
+                )
+
+                render_rankings(
+                    sales_metrics,
+                    language=language,
+                )
 
             else:
-                st.warning("Sales metrics are unavailable.")
+                st.warning(t("analysis.sales_unavailable"))
 
         else:
-            st.info("Select Run analysis to begin.")
+            st.info(t("analysis.start_prompt"))
 
     with quality_tab:
 
         if report is not None:
-            render_data_quality(report)
+            render_data_quality(
+                report,
+                language=language,
+            )
 
-            with st.expander("Dataset Metadata"):
+            with st.expander(t("dataset.metadata")):
                 st.json(report.get("metadata", {}))
 
         else:
-            st.info(
-                "Run analysis to view data quality metrics."
-            )
+            st.info(t("analysis.quality_prompt"))
 
     with query_tab:
         render_query_tab(
             client,
             uploaded_file.name,
             content,
+            language=language,
         )
+
 
 if __name__ == "__main__":
     main()
