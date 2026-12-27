@@ -11,6 +11,8 @@ from frontend.charts import (
     build_cleaning_distribution_chart,
 )
 
+from frontend.theme import DARK_THEME, LIGHT_THEME
+
 
 CHART_BUILDERS = [
     build_monthly_revenue_chart,
@@ -305,3 +307,129 @@ def test_cleaning_distribution_chart(
 
     assert trace.sort is False
     assert figure.layout.showlegend is True
+
+
+@pytest.mark.parametrize("theme", [LIGHT_THEME, DARK_THEME])
+@pytest.mark.parametrize(
+    ("builder", "records", "color_index"),
+    [
+        (
+            build_monthly_revenue_chart,
+            [{"Month": "2010-01", "Revenue": 20.0}],
+            0,
+        ),
+        (
+            build_monthly_orders_chart,
+            [{"Month": "2010-01", "Orders": 2}],
+            1,
+        ),
+        (
+            build_daily_revenue_chart,
+            [{"Date": "2010-01-01", "Revenue": 20.0}],
+            0,
+        ),
+        (
+            build_top_revenue_products_chart,
+            [{"StockCode": "001", "Revenue": 20.0}],
+            0,
+        ),
+        (
+            build_top_selling_products_chart,
+            [{"StockCode": "001", "Quantity": 2}],
+            2,
+        ),
+        (
+            build_top_revenue_customers_chart,
+            [{"Customer ID": "001", "Revenue": 20.0}],
+            0,
+        ),
+        (
+            build_cleaning_distribution_chart,
+            {"raw_rows": 4, "cleaned_rows": 3, "removed_rows": 1},
+            None,
+        ),
+    ],
+)
+def test_chart_uses_selected_theme(
+    theme, builder, records, color_index,
+):
+    figure = builder(records, theme=theme)
+    trace = figure.data[0]
+
+    assert figure.layout.paper_bgcolor == theme.surface
+    assert figure.layout.plot_bgcolor == theme.surface
+    assert figure.layout.font.color == theme.text
+    assert tuple(figure.layout.colorway) == theme.chart_colors
+    assert figure.layout.hoverlabel.bgcolor == theme.surface
+    assert figure.layout.hoverlabel.bordercolor == theme.border
+    assert figure.layout.hoverlabel.font.color == theme.text
+    assert figure.layout.legend.font.color == theme.text
+
+    if trace.type == "pie":
+        assert tuple(trace.marker.colors) == (
+            theme.chart_colors[0],
+            theme.chart_colors[2],
+        )
+        assert trace.outsidetextfont.color == theme.text
+    else:
+        color = (
+            trace.line.color
+            if trace.type == "scatter"
+            else trace.marker.color
+        )
+        assert color == theme.chart_colors[color_index]
+        assert figure.layout.xaxis.gridcolor == theme.border
+        assert figure.layout.yaxis.gridcolor == theme.border
+        assert figure.layout.xaxis.tickfont.color == theme.muted_text
+        assert figure.layout.yaxis.title.font.color == theme.text
+
+
+@pytest.mark.parametrize(
+    ("count", "expected_step"),
+    [(0, 1), (2, 1), (100_000, 20_000)],
+)
+def test_count_axes_have_integer_ticks(count, expected_step):
+    monthly = build_monthly_orders_chart(
+        [{"Month": "2010-01", "Orders": count}],
+    )
+    ranking = build_top_selling_products_chart(
+        [{"StockCode": "001", "Quantity": count}],
+    )
+
+    for axis in (
+        monthly.layout.yaxis,
+        ranking.layout.xaxis,
+    ):
+        assert axis.tickmode == "linear"
+        assert axis.tick0 == 0
+        assert axis.dtick == expected_step
+        assert axis.tickformat == ",d"
+
+
+@pytest.mark.parametrize(
+    ("cleaned", "removed", "expected_text"),
+    [
+        (4, 0, ("100.00%", "")),
+        (0, 4, ("", "100.00%")),
+        (3, 1, ("75.00%", "25.00%")),
+    ],
+)
+def test_cleaning_distribution_hides_zero_slice_label(
+    cleaned, removed, expected_text,
+):
+    figure = build_cleaning_distribution_chart(
+        {
+            "raw_rows": 4,
+            "cleaned_rows": cleaned,
+            "removed_rows": removed,
+        }
+    )
+    trace = figure.data[0]
+
+    assert tuple(trace.text) == expected_text
+
+    assert tuple(trace.customdata) == (
+        f"{cleaned / 4 * 100:.2f}%",
+        f"{removed / 4 * 100:.2f}%",
+    )
+    assert "%{customdata}" in trace.hovertemplate

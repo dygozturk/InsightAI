@@ -13,7 +13,51 @@ from frontend.formatters import (
     get_number_separators,
 )
 
-CHART_COLOR = "#14B8A6"
+from frontend.theme import (
+    DashboardTheme,
+    LIGHT_THEME,
+)
+
+
+def _apply_chart_theme(
+    figure: go.Figure,
+    theme: DashboardTheme,
+) -> None:
+    """Apply shared dashboard colors to a Plotly figure."""
+
+    figure.update_layout(
+        template="none",
+        paper_bgcolor=theme.surface,
+        plot_bgcolor=theme.surface,
+        font=dict(
+            color=theme.text,
+            family="Manrope, Segoe UI, sans-serif",
+        ),
+        colorway=list(theme.chart_colors),
+        hoverlabel=dict(
+            bgcolor=theme.surface,
+            bordercolor=theme.border,
+            font=dict(color=theme.text),
+        ),
+        legend=dict(font=dict(color=theme.text)),
+    )
+
+    axis_style = dict(
+        gridcolor=theme.border,
+        linecolor=theme.border,
+        zerolinecolor=theme.border,
+        tickfont=dict(color=theme.muted_text),
+        title=dict(font=dict(color=theme.text)),
+    )
+
+    figure.update_xaxes(**axis_style)
+    figure.update_yaxes(**axis_style)
+
+
+def _integer_tick_step(values: list[int]) -> int:
+    """Keep count axes integer-valued without dense ticks."""
+
+    return max(1, (max(values) + 4) // 5)
 
 
 def _build_monthly_bar_chart(
@@ -22,6 +66,9 @@ def _build_monthly_bar_chart(
     label: str,
     value_format: str,
     language: str = DEFAULT_LANGUAGE,
+    *,
+    color: str,
+    theme: DashboardTheme = LIGHT_THEME,
 ) -> go.Figure | None:
     """Build a reusable monthly bar chart."""
 
@@ -48,7 +95,7 @@ def _build_monthly_bar_chart(
             go.Bar(
                 x=months,
                 y=values,
-                marker_color=CHART_COLOR,
+                marker_color=color,
                 hovertemplate=(
                     f"%{{x}}<br>{label}: "
                     f"%{{y:{value_format}}}"
@@ -80,12 +127,23 @@ def _build_monthly_bar_chart(
 
     figure.update_yaxes(rangemode="tozero")
 
+    if value_format == ",d":
+        figure.update_yaxes(
+            tickmode="linear",
+            tick0=0,
+            dtick=_integer_tick_step(values),
+            tickformat=",d",
+        )
+
+    _apply_chart_theme(figure, theme)
     return figure
 
 
 def build_monthly_revenue_chart(
     records: object,
     language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
 ) -> go.Figure | None:
     """Build the monthly revenue chart."""
 
@@ -95,12 +153,16 @@ def build_monthly_revenue_chart(
         translate("field.revenue", language),
         ",.2f",
         language=language,
+        color=theme.chart_colors[0],
+        theme=theme,
     )
 
 
 def build_monthly_orders_chart(
     records: object,
     language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
 ) -> go.Figure | None:
     """Build the monthly orders chart."""
 
@@ -110,12 +172,16 @@ def build_monthly_orders_chart(
         translate("field.orders", language),
         ",d",
         language=language,
+        color=theme.chart_colors[1],
+        theme=theme,
     )
 
 
 def build_daily_revenue_chart(
     records: object,
     language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
 ) -> go.Figure | None:
     """Build a daily revenue line chart."""
 
@@ -151,7 +217,7 @@ def build_daily_revenue_chart(
                 y=revenues,
                 mode="lines+markers",
                 line=dict(
-                    color=CHART_COLOR,
+                    color=theme.chart_colors[0],
                     width=2.5,
                 ),
                 marker=dict(size=6),
@@ -185,6 +251,7 @@ def build_daily_revenue_chart(
 
     figure.update_yaxes(rangemode="tozero")
 
+    _apply_chart_theme(figure, theme)
     return figure
 
 
@@ -197,6 +264,9 @@ def _build_ranking_chart(
     value_format: str,
     description_key: str | None = None,
     language: str = DEFAULT_LANGUAGE,
+    *,
+    color: str,
+    theme: DashboardTheme = LIGHT_THEME,
 ) -> go.Figure | None:
     """Build a reusable horizontal ranking chart."""
 
@@ -248,7 +318,7 @@ def _build_ranking_chart(
                 x=values,
                 y=labels,
                 orientation="h",
-                marker_color=CHART_COLOR,
+                marker_color=color,
                 customdata=descriptions,
                 hovertemplate=hovertemplate,
             )
@@ -279,12 +349,23 @@ def _build_ranking_chart(
 
     figure.update_xaxes(rangemode="tozero")
 
+    if value_format == ",d":
+        figure.update_xaxes(
+            tickmode="linear",
+            tick0=0,
+            dtick=_integer_tick_step(values),
+            tickformat=",d",
+        )
+
+    _apply_chart_theme(figure, theme)
     return figure
 
 
 def build_top_revenue_products_chart(
     records: object,
     language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
 ) -> go.Figure | None:
     """Build the top revenue products chart."""
 
@@ -297,12 +378,16 @@ def build_top_revenue_products_chart(
         ",.2f",
         description_key="Description",
         language=language,
+        color=theme.chart_colors[0],
+        theme=theme,
     )
 
 
 def build_top_selling_products_chart(
     records: object,
     language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
 ) -> go.Figure | None:
     """Build the top selling products chart."""
 
@@ -315,12 +400,16 @@ def build_top_selling_products_chart(
         ",d",
         description_key="Description",
         language=language,
+        color=theme.chart_colors[2],
+        theme=theme,
     )
 
 
 def build_top_revenue_customers_chart(
     records: object,
     language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
 ) -> go.Figure | None:
     """Build the top revenue customers chart."""
 
@@ -332,12 +421,16 @@ def build_top_revenue_customers_chart(
         translate("field.revenue", language),
         ",.2f",
         language=language,
+        color=theme.chart_colors[0],
+        theme=theme,
     )
 
 
 def build_cleaning_distribution_chart(
     cleaning_metrics: object,
     language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
 ) -> go.Figure | None:
     """Build a chart for retained and removed rows."""
 
@@ -404,16 +497,27 @@ def build_cleaning_distribution_chart(
                 sort=False,
                 marker=dict(
                     colors=[
-                        CHART_COLOR,
-                        "#F59E0B",
+                        theme.chart_colors[0],
+                        theme.chart_colors[2],
                     ],
                 ),
-                text=percentage_labels,
+                text=[
+                    label if value > 0 else ""
+                    for value, label in zip(
+                        (cleaned_rows, removed_rows),
+                        percentage_labels,
+                        strict=True,
+                    )
+                ],
+                customdata=percentage_labels,
                 textinfo="text",
+                textposition="outside",
+                outsidetextfont=dict(color=theme.text),
+                automargin=True,
                 hovertemplate=(
                     "%{label}<br>"
                     f"{rows_label}: %{{value:,d}}<br>"
-                    f"{share_label}: %{{text}}"
+                    f"{share_label}: %{{customdata}}"
                     "<extra></extra>"
                 ),
             )
@@ -430,4 +534,5 @@ def build_cleaning_distribution_chart(
         ),
     )
 
+    _apply_chart_theme(figure, theme)
     return figure

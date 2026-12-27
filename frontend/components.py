@@ -24,6 +24,11 @@ from frontend.i18n import (
     translate,
 )
 
+from frontend.theme import (
+    DashboardTheme,
+    LIGHT_THEME,
+)
+
 
 SALES_KPIS = (
     ("metric.total_revenue", "total_revenue", 2, ""),
@@ -119,12 +124,15 @@ def render_sales_kpis(
 def render_monthly_revenue(
     sales_metrics: dict,
     language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
 ) -> None:
     """Render the monthly revenue chart."""
 
     figure = build_monthly_revenue_chart(
         sales_metrics.get("monthly_revenue"),
         language=language,
+        theme=theme,
     )
 
     st.subheader(
@@ -143,6 +151,7 @@ def render_monthly_revenue(
     st.plotly_chart(
         figure,
         width="stretch",
+        theme=None,
         key="monthly_revenue_chart",
         config={"displaylogo": False},
     )
@@ -155,12 +164,15 @@ def render_monthly_revenue(
 def render_daily_revenue(
     sales_metrics: dict,
     language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
 ) -> None:
     """Render the daily revenue chart."""
 
     figure = build_daily_revenue_chart(
         sales_metrics.get("daily_revenue"),
         language=language,
+        theme=theme,
     )
 
     st.subheader(
@@ -179,6 +191,7 @@ def render_daily_revenue(
     st.plotly_chart(
         figure,
         width="stretch",
+        theme=None,
         key="daily_revenue_chart",
         config={"displaylogo": False},
     )
@@ -191,12 +204,15 @@ def render_daily_revenue(
 def render_monthly_orders(
     sales_metrics: dict,
     language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
 ) -> None:
     """Render the monthly orders chart."""
 
     figure = build_monthly_orders_chart(
         sales_metrics.get("monthly_orders"),
         language=language,
+        theme=theme,
     )
 
     st.subheader(
@@ -215,6 +231,7 @@ def render_monthly_orders(
     st.plotly_chart(
         figure,
         width="stretch",
+        theme=None,
         key="monthly_orders_chart",
         config={"displaylogo": False},
     )
@@ -245,6 +262,7 @@ def _render_ranking_chart(
     st.plotly_chart(
         figure,
         width="stretch",
+        theme=None,
         key=key,
         config={"displaylogo": False},
     )
@@ -253,6 +271,8 @@ def _render_ranking_chart(
 def render_rankings(
     sales_metrics: dict,
     language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
 ) -> None:
     """Render product and customer ranking charts."""
 
@@ -261,6 +281,7 @@ def render_rankings(
         build_top_revenue_products_chart(
             sales_metrics.get("top_revenue_products"),
             language=language,
+            theme=theme,
         ),
         "top_revenue_products_chart",
         language=language,
@@ -271,6 +292,7 @@ def render_rankings(
         build_top_selling_products_chart(
             sales_metrics.get("top_selling_products"),
             language=language,
+            theme=theme,
         ),
         "top_selling_products_chart",
         language=language,
@@ -281,6 +303,7 @@ def render_rankings(
         build_top_revenue_customers_chart(
             sales_metrics.get("top_revenue_customers"),
             language=language,
+            theme=theme,
         ),
         "top_revenue_customers_chart",
         language=language,
@@ -289,6 +312,8 @@ def render_rankings(
 def render_data_quality(
     report: dict,
     language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
 ) -> None:
     """Render data quality and cleaning results."""
 
@@ -337,6 +362,7 @@ def render_data_quality(
         figure = build_cleaning_distribution_chart(
             cleaning_metrics,
             language=language,
+            theme=theme,
         )
 
         if figure is None:
@@ -351,6 +377,7 @@ def render_data_quality(
             st.plotly_chart(
                 figure,
                 width="stretch",
+                theme=None,
                 key="cleaning_distribution_chart",
                 config={"displaylogo": False},
             )

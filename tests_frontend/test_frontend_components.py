@@ -4,6 +4,7 @@ import pytest
 
 from frontend import components
 from frontend.components import render_sales_kpis
+from frontend.theme import DARK_THEME, LIGHT_THEME
 
 
 @pytest.mark.parametrize(
@@ -124,6 +125,7 @@ def mock_chart_ui(monkeypatch):
     ],
 )
 @pytest.mark.parametrize("has_data", [True, False])
+@pytest.mark.parametrize("theme", [LIGHT_THEME, DARK_THEME])
 def test_render_time_series_chart(
     mock_chart_ui,
     renderer,
@@ -132,6 +134,7 @@ def test_render_time_series_chart(
     title,
     empty_message,
     has_data,
+    theme,
 ):
     sales_metrics = (
         {data_key: records}
@@ -139,7 +142,7 @@ def test_render_time_series_chart(
         else {}
     )
 
-    renderer(sales_metrics)
+    renderer(sales_metrics, theme=theme)
 
     mock_chart_ui.subheader.assert_called_once_with(
         title
@@ -153,6 +156,8 @@ def test_render_time_series_chart(
         figure = call.args[0]
 
         assert len(figure.data) == 1
+        assert figure.layout.paper_bgcolor == theme.surface
+        assert call.kwargs["theme"] is None
         assert call.kwargs["key"] == f"{data_key}_chart"
         assert call.kwargs["width"] == "stretch"
 
@@ -184,9 +189,11 @@ def test_render_time_series_chart(
         ("top_revenue_products",),
     ],
 )
+@pytest.mark.parametrize("theme", [LIGHT_THEME, DARK_THEME])
 def test_render_rankings(
     mock_chart_ui,
     available_keys,
+    theme,
 ):
     ranking_data = {
         "top_revenue_products": [
@@ -216,7 +223,7 @@ def test_render_rankings(
         for key in available_keys
     }
 
-    components.render_rankings(sales_metrics)
+    components.render_rankings(sales_metrics, theme=theme)
 
     titles = [
         call.args[0]
@@ -249,12 +256,15 @@ def test_render_rankings(
 
     for call in chart_calls:
         assert len(call.args[0].data) == 1
+        assert call.args[0].layout.paper_bgcolor == theme.surface
+        assert call.kwargs["theme"] is None
         assert call.kwargs["width"] == "stretch"
         assert call.kwargs["config"] == {
             "displaylogo": False,
         }
 
-def test_render_data_quality_complete(mock_chart_ui):
+@pytest.mark.parametrize("theme", [LIGHT_THEME, DARK_THEME])
+def test_render_data_quality_complete(mock_chart_ui, theme):
     ui = mock_chart_ui
     metric_columns = []
 
@@ -284,7 +294,7 @@ def test_render_data_quality_complete(mock_chart_ui):
         },
     }
 
-    components.render_data_quality(report)
+    components.render_data_quality(report, theme=theme)
 
     expected_metrics = [
         ("Total Rows", "6"),
@@ -320,7 +330,11 @@ def test_render_data_quality_complete(mock_chart_ui):
     ] == [3, 3, 4, 2]
 
     ui.plotly_chart.assert_called_once()
-
+    assert (
+        ui.plotly_chart.call_args.args[0].layout.paper_bgcolor
+        == theme.surface
+    )
+    assert ui.plotly_chart.call_args.kwargs["theme"] is None
     assert (
         ui.plotly_chart.call_args.kwargs["key"]
         == "cleaning_distribution_chart"
