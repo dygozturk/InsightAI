@@ -3,103 +3,181 @@
 ![Python](https://img.shields.io/badge/Python-3.12.1-3776AB?logo=python&logoColor=white)
 ![Pandas](https://img.shields.io/badge/Pandas-3.1.0-150458?logo=pandas&logoColor=white)
 ![DuckDB](https://img.shields.io/badge/DuckDB-2.0.1-FFF000?logo=duckdb&logoColor=black)
-![NumPy](https://img.shields.io/badge/NumPy-Data%20Processing-013243?logo=numpy&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-REST%20API-009688?logo=fastapi)
-![Pytest](https://img.shields.io/badge/Tests-1749%20Passed-success?logo=pytest)
-![Statement Coverage](https://img.shields.io/badge/Statement%20Coverage-100%25-success)
-![Branch Coverage](https://img.shields.io/badge/Branch%20Coverage-100%25-success)
-![Analytics](https://img.shields.io/badge/Analytics-27%20Metrics-blue)
+![Streamlit](https://img.shields.io/badge/Streamlit-Dashboard-FF4B4B?logo=streamlit&logoColor=white)
+![Plotly](https://img.shields.io/badge/Plotly-Interactive%20Charts-3F4F75?logo=plotly&logoColor=white)
+![Tests](https://img.shields.io/badge/Verified%20Baseline-1900%20Tests%20Passed-success?logo=pytest)
+![Coverage](https://img.shields.io/badge/Baseline%20Coverage-100%25-success)
+![Analytics](https://img.shields.io/badge/Analytics-27%20Output%20Fields-blue)
+![Languages](https://img.shields.io/badge/UI%20Languages-5-blue)
 ![Status](https://img.shields.io/badge/Status-In%20Development-orange)
 
 ## Project Overview
 
-InsightAI is an intelligent data analysis platform designed to transform raw datasets into reliable, structured, and actionable business insights.
+InsightAI is an intelligent data analysis platform that turns retail transaction datasets into structured, interpretable business insights. It combines automated data quality checks and cleaning, sales and customer analytics, interchangeable Pandas and DuckDB engines, a typed REST API, and an interactive multilingual dashboard.
 
-The long-term goal is to enable users to explore datasets, monitor business performance, and understand analytical results through natural-language questions without requiring advanced programming or data analysis knowledge.
+Users can analyze CSV or Excel files, inspect sales and data quality results, and build analytical queries by selecting metrics, grouping dimensions, filters, sorting and result limits without writing SQL. The CLI and API also produce structured reports for programmatic use.
 
-The project currently provides a reliable retail analytics foundation and a working local REST API. Its modular architecture integrates automated data quality assessment, data cleaning, business KPI calculation, structured reporting, performance optimization, typed API responses, standardized error handling, request-size protection, and comprehensive automated testing.
+The current implementation focuses on a validated retail schema and local execution. Natural-language querying, LLM-assisted explanations and production deployment are planned extensions, not currently available features.
 
-Selectable Pandas and DuckDB analytics engines are integrated into the Analysis Service, CLI and REST API. A separate structured query workflow now validates typed query plans, compiles allowlisted parameterized SELECT queries, and executes them over cleaned retail data through DuckDB. Interactive dashboards, natural-language processing and large language models (LLMs) remain future development phases.
-
----
+**Quick navigation:** [Installation and Usage](#installation-and-usage) · [Dashboard](#interactive-dashboard) · [Architecture](#system-architecture) · [REST API](#rest-api) · [Testing](#testing-and-quality-assurance) · [Dataset](#dataset) · [License](#license)
 
 ## Project Highlights
 
-- 1,749 passing automated tests
-- 100% measured backend statement and branch coverage (1,546 statements and 420 branches; zero missing statements and zero partial branches)
-- Historical data-layer milestone: 100% measured statement and branch coverage across 10 modules
-- Selectable Pandas (default) and DuckDB engines across Python, CLI and REST API
-- Six benchmark sizes from 1,000 to 525,461 raw rows; analytical report parity passed in all six cases
-- Working FastAPI application with health checks, multipart CSV/XLSX uploads, and structured analytical responses
-- Pydantic response schemas, standardized JSON errors, and interactive OpenAPI documentation
-- Structured analytical query API with four metrics, two grouping dimensions, filters, sorting and bounded result limits
-- Strict query-plan validation, allowlisted SQL generation, parameter binding and disabled DuckDB external access
-- Real-data API parity: 10,000 raw rows, 9,703 cleaned rows, matching sales totals
-- Request-size guard for both upload analysis and query endpoints, implemented as pure ASGI middleware
-- Automatic retail schema mapping with English and Turkish column aliases
-- Identifier preservation during CSV and Excel loading
-- 27 structured analytical output fields
-- 525,461 real-world transaction records processed
-- 504,730 cleaned sales records
-- 96.05% data retention rate
-- Analytics execution reduced from 9.80 seconds to 0.91 seconds in recorded normal runs
-- 82.49% reduction in profiled analytics execution time
-- Over 6 million fewer function calls in recorded profiling runs
-- Centralized Analysis Service with CLI integration
-- Sample and full first-worksheet report parity verified
-- Modular and reusable analytics architecture
-- Strict JSON-compatible analytical reporting
-
----
+- Automated retail validation, transaction classification, data quality assessment and configurable cleaning.
+- 27 structured analytical output fields, including sales, product, customer and time-series metrics.
+- Selectable Pandas and DuckDB report engines; report parity passed at six tested sizes from 1,000 to 525,461 raw records.
+- Validated structured queries with four metrics, two grouping dimensions, exact-match filters, sorting, bounded results and internally generated parameterized DuckDB SQL.
+- Interactive Streamlit dashboard with Plotly visualizations, data quality summaries, query forms and localized results in five languages.
+- FastAPI endpoints, Pydantic schemas, standardized JSON error responses, protected multipart upload routes and interactive OpenAPI documentation.
+- Full first-worksheet validation: 525,461 transactions, 504,730 cleaned records and 96.05% retention.
+- Recorded analytics execution improvement from 9.80 s to 0.91 s; profiling showed an 82.49% reduction in cumulative analytics execution time (workload-specific measurements).
+- Verified full regression baseline: 1,900 passing tests with 100% measured statement and branch coverage at commit `86875c1`. Localization changes are undergoing full regression validation; see [Testing and Quality Assurance](#testing-and-quality-assurance).
 
 ## Current Project Status
 
-The core retail data pipeline is operational through Python, the CLI and the local REST API, with selectable Pandas and DuckDB analytics engines. The Phase 5 API and SQL integration milestone is complete for the current local retail scope: built-in analytics, benchmarking, validated structured queries, the query service, a dedicated query endpoint, regression tests and real-data API parity checks. This milestone does not establish production readiness, arbitrary SQL support or natural-language querying.
-
 | Component | Status |
 |---|---|
-| Project architecture | Completed |
-| Data exploration | Implemented |
-| CSV and Excel data loading | Implemented |
-| Dataset schema validation | Implemented |
-| Data quality assessment | Implemented |
-| Transaction classification | Implemented |
-| Data cleaning pipeline | Implemented |
-| Sales analytics | Implemented |
-| Product analytics | Implemented |
-| Customer analytics | Implemented |
-| Time-series analytics | Implemented |
-| Growth reliability assessment | Implemented |
-| JSON report generation | Implemented |
-| Automated testing | 1,749 passing tests |
-| Backend statement coverage | 100% (1,546 measured statements; none missing) |
-| Backend branch coverage | 100% (420 measured branches; zero partial branches) |
-| Retail schema mapping | Implemented and validated |
-| Alias-aware identifier loading | Implemented and validated |
-| Full first-worksheet validation | Completed |
-| Analytics performance optimization | Completed |
-| Analysis Service | Implemented and validated |
-| CLI service integration | Implemented and validated |
-| Data layer final validation | Completed for current retail scope |
-| REST API | Implemented and validated for current local retail scope |
-| File upload and analysis endpoint | Implemented and tested |
-| Pydantic response schemas | Implemented and tested |
-| Standardized API error handling | Implemented and tested |
-| API request-size protection | Implemented and tested |
-| OpenAPI and Swagger documentation | Available locally |
-| DuckDB SQL analytics engine | Implemented and tested for built-in retail metrics |
-| Selectable analytics engines | Implemented in Analysis Service, REST API and CLI |
-| Engine performance benchmark | Completed for six dataset sizes; parity passed |
-| Structured query-plan validation | Implemented and tested |
-| Parameterized, allowlisted query builder and DuckDB executor | Implemented and tested |
-| Retail Query Service and query response schemas | Implemented and tested |
-| Structured query API | Implemented and verified through Swagger and automated integration tests |
-| Real-data API parity | Passed on a 10,000-row CSV sample derived from the first worksheet |
-| Phase 5 — API and SQL integration | Completed for current local retail scope |
-| Interactive dashboard | Planned |
-| AI-powered analytical explanations | Planned |
+| Data loading, validation, schema mapping and cleaning | Implemented |
+| Sales, product, customer and time-series analytics | Implemented |
+| Central Analysis Service, CLI and JSON reporting | Implemented |
+| Pandas and DuckDB analytics engines | Implemented; real-data parity evaluated |
+| Local REST API and structured query engine | Implemented and validated for the current retail scope |
+| Interactive Streamlit dashboard and dynamic query builder | Implemented; ongoing UI refinement |
+| Multilingual interface and localized formatting | Implemented for the main UI; remaining localization and regression checks in progress |
+| Natural-language queries and AI explanations | Planned |
+| Production deployment, security and scalability validation | Planned |
 
-**Last updated:** December 25, 2026 (latest verified local test run: December 25, 2026; December 24–25 development session)
+The project is not advertised as a finished production service. Automated test evidence, real-data validation and local benchmark results are documented with their scope and limitations.
+
+---
+
+## Installation and Usage
+
+The following commands are intended for local development and professional evaluation under the repository's [license terms](LICENSE).
+
+### 1. Clone and Create an Environment
+
+```bash
+git clone https://github.com/dygozturk/InsightAI.git
+cd InsightAI
+python -m venv .venv
+```
+
+Windows PowerShell:
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+Linux or macOS:
+
+```bash
+source .venv/bin/activate
+```
+
+Install the backend and frontend dependencies:
+
+```bash
+python -m pip install -r requirements.txt
+python -m pip install -r requirements-frontend.txt
+```
+
+For local testing and coverage:
+
+```bash
+python -m pip install -r requirements-dev.txt
+```
+
+### 2. Prepare a Dataset
+
+Download the [Online Retail II dataset](https://archive.ics.uci.edu/dataset/502/online+retail+ii) and place it at:
+
+```text
+data/raw/online_retail_II.xlsx
+```
+
+The dashboard and API can also accept compatible CSV or XLSX datasets through their upload interfaces. A three-row example is provided in [REST API](#rest-api).
+
+### 3. Run the API and Interactive Dashboard
+
+Start the API in one terminal, from the repository root with the virtual environment activated:
+
+```bash
+python -m uvicorn backend.api.main:app --host 127.0.0.1 --port 8000
+```
+
+In a second terminal, activate the same environment and run:
+
+```bash
+python -m streamlit run frontend/app.py
+```
+
+- Dashboard: http://127.0.0.1:8501
+- API health: http://127.0.0.1:8000/health
+- Interactive API documentation: http://127.0.0.1:8000/docs
+
+These are local development services, not production deployment instructions.
+
+### 4. Run the CLI Analysis Pipeline
+
+Sample mode (default) or full first-worksheet mode:
+
+```bash
+python -m backend.data_exploration
+python -m backend.data_exploration --full
+```
+
+Select an analytics engine explicitly:
+
+```bash
+python -m backend.data_exploration --sample-size 1000 --engine pandas
+python -m backend.data_exploration --sample-size 1000 --engine duckdb
+```
+
+The program loads, validates, classifies and cleans records, computes analytical metrics, writes a JSON report and prints execution timings.
+
+### 5. Run Automated Tests
+
+Full test suite:
+
+```bash
+python -m pytest tests/ tests_frontend/ -q
+```
+
+Backend and frontend separately:
+
+```bash
+python -m pytest tests/ -q
+python -m pytest tests_frontend/ -q
+```
+
+Coverage:
+
+```bash
+python -m pytest tests/ tests_frontend/ -q --cov=backend --cov=frontend --cov-branch --cov-report=term-missing
+python -m coverage html
+```
+
+See [Testing and Quality Assurance](#testing-and-quality-assurance) for measured results and scope.
+
+---
+
+## Interactive Dashboard
+
+The Streamlit application provides a visual interface for the local analytical API. Upload a CSV or XLSX file in the sidebar, check API availability, select the analytics engine and run a report.
+
+| Tab | Main capabilities |
+|---|---|
+| Sales Analytics | Revenue, order, units-sold and average-order-value KPI cards; monthly and daily revenue; monthly orders; product and customer rankings |
+| Data Quality | Pre-cleaning quality indicators, cleaning summary, retained/removed rows, remaining quality checks and dataset metadata |
+| Query Builder | Four metrics, optional grouping by country or stock code, exact-match filters, sorting, 1–1,000 returned-row limit and localized results |
+
+The query builder submits a structured plan to `/analysis/query`. It uses DuckDB independently of the report engine and does not accept arbitrary SQL. Query results are cleared when the source dataset changes; a report-engine change does not require clearing the structured query results.
+
+The interface supports English, Türkçe, Deutsch, Italiano and Français through `frontend/i18n.py` and JSON catalogs in `frontend/locales/`. Each language currently has 93 translation keys. Internal API field names, stock codes, customer identifiers, country values and original product descriptions retain their original meaning. Number separators, date presentation and percentages are localized at the display layer. The remaining API error-message localization, responsive presentation and comprehensive language-switching regression checks are not yet complete.
+
+Run the API and dashboard in two terminals as described in [Installation and Usage](#installation-and-usage).
 
 ---
 
@@ -244,7 +322,22 @@ Transactions are classified into three categories:
 
 See [Structured Query Engine](docs/query_engine.md) for the query contract, architecture, examples, validation results and scope.
 
-### 11. Software Quality
+### 11. Interactive Dashboard and Multilingual Interface
+
+- Streamlit frontend connected to the local FastAPI service
+- Dataset upload, health check and selectable report engine
+- Sales KPI cards, monthly and daily revenue, monthly orders, product and customer ranking charts
+- Data quality and cleaning KPI cards, row-retention chart and dataset metadata
+- Dynamic query form with localized metric, grouping, filter, sort and limit controls
+- Result tables, returned-row counts, query plans and metadata
+- Five interface languages: English, Turkish, German, Italian and French
+- Central JSON translation catalogs, with English fallback and stable internal identifiers
+- Localized KPI values, percentages, chart labels, hover labels, date presentation and query tables
+- Independent analysis and query session state; changing the report engine does not change the structured query engine
+
+Translation applies to UI display text, not the original dataset values or the API schema. Localization of remaining backend error messages and full multi-language regression validation are in progress.
+
+### 12. Software Quality
 
 - Modular and reusable functions
 - Type hints and function documentation
@@ -259,6 +352,7 @@ See [Structured Query Engine](docs/query_engine.md) for the query contract, arch
 - Cross-metric consistency checks
 - Statement and branch coverage measurement
 - HTML coverage reporting
+- Frontend component, chart, formatter, query-builder, API-client and Streamlit AppTest coverage
 
 ---
 
@@ -268,8 +362,9 @@ The current system follows a modular data processing architecture.
 
 ```mermaid
 flowchart TD
+    FUI[Streamlit Dashboard] --> U[HTTP multipart upload]
     A[CSV or Excel Dataset] --> B[Alias-aware Data Loader]
-    U[HTTP multipart upload] --> R[ASGI Request Size Middleware]
+    U --> R[ASGI Request Size Middleware]
     R --> V[FastAPI Analysis Router]
     V --> B
     B --> C[Central Analysis Service]
@@ -285,13 +380,14 @@ flowchart TD
     J --> L[CLI Console and JSON Report File]
     K --> P[Pydantic Response Validation]
     P --> Q[HTTP JSON Response]
+    Q --> W[Localized Dashboard KPIs and Charts]
     R -. Rejected request .-> X[Standardized JSON Error]
     V -. Validation or analysis failure .-> X
 ```
 
 The modular design separates data loading, validation, preprocessing, analytical calculations, and reporting responsibilities.
 
-This structure supports maintainability, testability, performance optimization, the current REST API and DuckDB analytics integration, the separate structured query workflow, and future dashboard and AI components.
+This structure supports maintainability, testability, performance optimization, the current REST API and DuckDB analytics integration, the separate structured query workflow, the Streamlit dashboard, and future AI components.
 
 ### Structured Query Architecture
 
@@ -502,7 +598,7 @@ The request uses `multipart/form-data` and the required binary field is named `f
 | `cleaning_metrics` | Raw and cleaned row counts, removed rows and retention rate |
 | `sales_metrics` | Sales, customer, product and time-series analytics, including reliability indicators |
 
-The three-row sample was successfully analyzed through Swagger UI on December 17, 2026. Both engine selections were manually verified with HTTP 200 on December 23, 2026 using an equivalent three-row CSV. Selected values from the verified response are:
+The three-row sample was successfully analyzed through Swagger UI. Both engine selections were manually verified with HTTP 200 using an equivalent three-row CSV. Selected values from the verified response are:
 
 | Metric | Result |
 |---|---:|
@@ -578,7 +674,7 @@ Pydantic schemas document and validate the API response structure. Shared error 
 | 422 | Invalid request, query plan or dataset |
 | 500 | Internal server error |
 
-The following response was manually verified by uploading a `.txt` file on December 20, 2026 (HTTP 415):
+Uploading an unsupported `.txt` file was verified to return the following response (HTTP 415):
 
 ```json
 {
@@ -656,6 +752,11 @@ The full run retained 504,730 of 525,461 records. These checks compare reports a
 | Starlette / ASGI | Request middleware and HTTP handling |
 | Uvicorn | Local ASGI development server |
 | Pydantic | Strict query-plan models, typed API query/report responses and error schemas |
+| Streamlit | Interactive dashboard, session state and query form |
+| Plotly | Interactive analytical visualizations |
+| Requests | Frontend HTTP API client |
+| Pandas Styler | Localized query-result display |
+| JSON translation catalogs | UI internationalization and display localization |
 | python-multipart | Multipart file upload parsing |
 | httpx2 / TestClient | HTTP API integration testing |
 | Pytest 9.2.0 | Automated software testing |
@@ -673,9 +774,7 @@ The full run retained 504,730 of 525,461 records. These checks compare reports a
 
 | Technology | Planned Purpose |
 |---|---|
-| Plotly | Interactive data visualization |
 | Large Language Models | Natural-language analytical explanations |
-| Streamlit or another web frontend (to be decided) | User-facing analytical dashboard |
 | Docker and GitHub Actions | Containerization and continuous integration |
 
 ---
@@ -712,6 +811,22 @@ InsightAI/
 │   ├── query_service.py
 │   ├── analytics_benchmark.py
 │   └── report_generator.py
+│
+├── frontend/
+│   ├── __init__.py
+│   ├── app.py
+│   ├── api_client.py
+│   ├── charts.py
+│   ├── components.py
+│   ├── formatters.py
+│   ├── i18n.py
+│   ├── query_builder.py
+│   └── locales/
+│       ├── en.json
+│       ├── tr.json
+│       ├── de.json
+│       ├── it.json
+│       └── fr.json
 │
 ├── data/
 │   └── raw/
@@ -750,6 +865,14 @@ InsightAI/
 │   ├── test_api_errors.py
 │   └── test_api_request_limits.py
 │
+├── tests_frontend/
+│   ├── test_frontend_api_client.py
+│   ├── test_frontend_app.py
+│   ├── test_frontend_charts.py
+│   ├── test_frontend_components.py
+│   ├── test_frontend_formatters.py
+│   └── test_frontend_query_builder.py
+│
 ├── htmlcov/  # Generated locally
 ├── .coverage  # Generated locally
 ├── docs/
@@ -757,7 +880,9 @@ InsightAI/
 │   └── query_engine.md
 ├── requirements.txt
 ├── requirements-dev.txt
+├── requirements-frontend.txt
 ├── .gitignore
+├── LICENSE
 └── README.md
 ```
 
@@ -790,15 +915,29 @@ The raw dataset, generated reports, profiling files, `.coverage` and `htmlcov/` 
 | `api/routers/system.py` | Health check endpoint |
 | `api/routers/analysis.py` | Shared temporary uploads, report/query orchestration and HTTP response handling |
 
+### Frontend Modules
+
+| Module | Responsibility |
+|---|---|
+| `app.py` | Dashboard orchestration, language and session state, report and query submission |
+| `api_client.py` | HTTP communication with the local API |
+| `components.py` | Reusable KPI cards, visualizations and data quality panels |
+| `charts.py` | Plotly figure construction and localized chart presentation |
+| `query_builder.py` | Structured query form, response validation and localized result presentation |
+| `formatters.py` | Numeric, percentage and date display formatting |
+| `i18n.py` and `locales/` | Translation lookup, language normalization, cached JSON catalogs and fallback |
+
 ---
 
 ## Dataset
 
 The project uses the Online Retail II dataset from the UCI Machine Learning Repository.
 
-Dataset source:
+**Source:** [Online Retail II — UCI Machine Learning Repository](https://archive.ics.uci.edu/dataset/502/online+retail+ii)
 
-https://archive.ics.uci.edu/dataset/502/online+retail+ii
+**Citation:** Chen, D. (2012). Online Retail II [Dataset]. UCI Machine Learning Repository. [https://doi.org/10.24432/C5CG6D](https://doi.org/10.24432/C5CG6D).
+
+**Dataset license:** [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/). This dataset is separate from InsightAI's original code. Cleaning, aggregation and derived analytical reports are produced by the project; the source dataset remains governed by its own license.
 
 The dataset contains historical retail transactions from a UK-based online retailer.
 
@@ -981,7 +1120,7 @@ See the [Analytics Engine Benchmark](docs/analytics_benchmark.md) for methodolog
 
 ### Real-Data Structured Query API Parity
 
-On December 25, 2026 (local time), the first 10,000 records from the 2009–2010 worksheet were exported in memory to CSV and submitted to both the default Pandas report endpoint and the structured DuckDB query endpoint through FastAPI TestClient.
+The first 10,000 records from the 2009–2010 worksheet were exported in memory to CSV and submitted to both the default Pandas report endpoint and the structured DuckDB query endpoint through FastAPI TestClient.
 
 | Measurement | Pandas report | DuckDB query | Result |
 |---|---:|---:|---|
@@ -1135,7 +1274,7 @@ However, the month is incomplete and is therefore flagged as non-comparable.
 }
 ```
 
-This mechanism preserves the calculated result while providing additional context for future dashboard and AI-generated interpretations.
+This mechanism preserves the calculated result while providing additional context for dashboard presentation and future AI-generated interpretations.
 
 ---
 
@@ -1200,7 +1339,6 @@ The optimization process focused on identifying repeated calculations, reducing 
 | Input records | 525,461 |
 | Cleaned sales records | 504,730 |
 | Data retention rate | 96.05% |
-| Automated tests at analytics optimization milestone | 750 passing |
 
 ### Normal Execution Performance
 
@@ -1313,7 +1451,7 @@ Profiling files are generated locally and are not intended to be committed to th
 
 ## JSON Report Example
 
-InsightAI generates structured reports consumed by the CLI and REST API and designed for future dashboard and AI integrations.
+InsightAI generates structured reports consumed by the CLI, REST API and dashboard, and designed to support future AI integrations.
 
 The report contains four main sections:
 
@@ -1407,37 +1545,43 @@ reports/data_quality_report_full.json
 
 ## Testing and Quality Assurance
 
-Automated testing is a core part of the development process.
+InsightAI uses automated unit, parameterized, integration, regression and Streamlit AppTest tests, together with real-data validation and cross-engine parity checks.
 
-The latest verified local run on December 25, 2026 reports **1,749 passing automated tests** and **100% measured backend statement and branch coverage** (1,546 statements, zero missing; 420 branches, zero partial). The measurement includes the API, built-in SQL analytics, engine selector, benchmark, query plan, query builder, query executor and query service.
+### Verified Full-Suite Regression Baseline
 
-### Testing Progress
+The latest completed full backend-and-frontend regression available for this documentation was recorded at commit `86875c1` (before the multilingual/localized-formatting update). It measured 1,900 passing tests with no uncovered statements or partial branches.
 
-| Date | Passing Tests |
-|---|---:|
-| December 8, 2026 | 277 |
-| December 14, 2026 | 532 |
-| December 15, 2026 | 744 |
-| December 16, 2026 — Analytics milestone | 750 |
-| December 16, 2026 — Service and CLI milestone | 859 |
-| December 16, 2026 — Schema mapping | 935 |
-| December 16, 2026 — Validation integration | 950 |
-| December 16, 2026 — Loader integration | 1,000 |
-| December 16, 2026 — Loader and service checks | 1,019 |
-| December 16, 2026 — CLI schema integration | 1,031 |
-| December 16, 2026 — Data layer coverage validation | 1,055 |
-| December 17, 2026 — FastAPI, file upload and response schemas | 1,118 |
-| December 18, 2026 — Expanded API schema and integration tests | 1,325 |
-| December 20, 2026 — Standardized API errors and OpenAPI responses | 1,355 |
-| December 20, 2026 — ASGI request-size middleware and regression tests | 1,368 |
-| December 23, 2026 — Engine selector baseline | 1,509 |
-| December 23, 2026 — Analysis Service engine integration | 1,520 |
-| December 23, 2026 — API engine selection | 1,528 |
-| December 23, 2026 — CLI engine selection | 1,537 |
-| December 23, 2026 — Analytics engine benchmarking | 1,548 |
-| December 24–25, 2026 — Query plan, builder and executor | 1,654 |
-| December 24–25, 2026 — Query Service integration | 1,680 |
-| December 25, 2026 — Query API, schemas and request protection | 1,749 |
+| Scope | Passing tests | Statements | Branches | Measured coverage |
+|---|---:|---:|---:|---:|
+| Backend | 1,749 | 1,546 | 420 | 100% |
+| Frontend | 151 | 383 | 110 | 100% |
+| **Full suite** | **1,900** | **1,929** | **530** | **100%** |
+
+Full regression command (re-run on the current revision to obtain current results):
+
+```bash
+python -m pytest tests/ tests_frontend/ -q --cov=backend --cov=frontend --cov-branch --cov-report=term-missing
+```
+
+Recorded baseline output:
+
+```text
+Name     Stmts    Miss    Branch    BrPart    Cover
+TOTAL     1929       0       530         0     100%
+1900 passed in 204.08s (0:03:24)
+```
+
+### Localization Validation
+
+The localized dashboard and query-result changes are available in commit `6b66ea9`. The following targeted runs were reported for the localization work. They are **not additive** to the full-suite baseline.
+
+| Tested scope | Passing tests | Statements | Branches | Measured coverage |
+|---|---:|---:|---:|---:|
+| `frontend.charts` | 40 | 75 | 18 | 100% |
+| `frontend.components` and `frontend.query_builder` | 38 | 151 | 40 | 100% |
+| `frontend.formatters` (existing tests after localized number/percentage functions) | 16 | 25 | 10 | 80% |
+
+The formatter run predates the final date-format helper update and is not a measurement of that final module. The complete suite has not yet been re-run after all localization changes. Five-language visual checks, direct translation/catalog tests and additional formatter and app regression assertions are still required. The badges at the top of this README describe the verified full-suite baseline, not a live CI status or a current-revision coverage claim.
 
 ### Testing Coverage Areas
 
@@ -1508,6 +1652,11 @@ The latest verified local run on December 25, 2026 reports **1,749 passing autom
 - Query API multipart integration, plan errors and response validation
 - Temporary-file cleanup and generic unexpected-error responses for the query endpoint
 - Request-size regression tests across both analytical POST routes
+- Frontend API client, chart, component and numeric formatter behavior
+- Query form submission, result schema validation and presentation
+- Streamlit AppTest workflows, analysis/query state isolation and dataset-change resets
+
+Additional locale-specific assertions, formatter tests and full language-switching regressions remain in progress.
 
 Parameterized tests are used to validate multiple input scenarios while minimizing duplicated test code.
 
@@ -1519,53 +1668,7 @@ json.dumps(summary, allow_nan=False)
 
 This helps identify invalid non-finite numerical values before serialization and API response generation.
 
-### Historical Service and CLI Milestone (859 Tests)
-
-| Suite | Passing tests |
-|---|---:|
-| Analytics and existing data-layer suites | 750 |
-| Analysis Service | 86 |
-| CLI integration | 23 |
-| Total | 859 |
-
-Passing tests do not imply 100% code coverage.
-
-### Historical Schema Integration Milestone (1,031 Tests)
-
-The schema integration milestone added 172 passing tests to the earlier 859-test baseline.
-
-### Latest Verified Test Result — December 25, 2026
-
-```bash
-python -m pytest tests/ -q --cov=backend --cov-branch --cov-report=term-missing
-```
-
-```text
-Name     Stmts    Miss    Branch    BrPart    Cover
-TOTAL     1546       0       420         0     100%
-1749 passed in 81.46s (0:01:21)
-```
-
-| Milestone | Passing tests | Tests added since prior listed milestone |
-|---|---:|---:|
-| Data layer (v0.1.0 baseline) | 1,055 | — |
-| FastAPI integration and response schemas | 1,118 | 63 |
-| Expanded API schema and integration tests | 1,325 | 207 |
-| Standardized error handling | 1,355 | 30 |
-| Request-size middleware | 1,368 | 13 |
-| Engine selector baseline (after SQL development) | 1,509 | 141 |
-| Analysis Service integration | 1,520 | 11 |
-| API engine selection | 1,528 | 8 |
-| CLI engine selection | 1,537 | 9 |
-| Analytics engine benchmark | 1,548 | 11 |
-| Structured query plan, builder and executor | 1,654 | 106 |
-| Query Service | 1,680 | 26 |
-| Query API, response schemas and request protection | 1,749 | 69 |
-| **New tests since data-layer baseline** | — | **694** |
-
-The December 24–25 development session added 201 passing tests to the 1,548-test benchmark baseline (approximately 12.98% growth). The earlier benchmark baseline was independently verified at 1,548 passing tests in 71.31 seconds, with 1,389 statements and 386 branches covered.
-
-### Current Backend Statement and Branch Coverage
+### Backend Coverage Breakdown (Verified Baseline)
 
 | Backend module | Statements | Missing | Branches | Partial | Coverage |
 |---|---:|---:|---:|---:|---:|
@@ -1595,371 +1698,23 @@ The December 24–25 development session added 201 passing tests to the 1,548-te
 | `sql_engine.py` | 149 | 0 | 52 | 0 | 100% |
 | **Total** | **1,546** | **0** | **420** | **0** | **100%** |
 
-Measured locally on Windows using Python 3.12.1. The backend measurement includes the API, SQL analytics engine, analytics engine selector, benchmark module and structured query components. The coverage and test badges are static snapshots of the latest verified local test run, not live CI results.
-
-### Historical Data Layer Coverage Validation — December 16, 2026
-
-The final data-layer coverage validation added 24 tests without changing production code.
-
-```text
-1055 passed in 60.39s (0:01:00)
-```
-
-| Measurement | Initial | Final |
-|---|---:|---:|
-| Passing tests | 1,031 | 1,055 |
-| Statement coverage | 98% | 100% |
-| Branch coverage | 97% | 100% |
-| Combined coverage | 98% | 100% |
-| Uncovered statements | 19 | 0 |
-| Partial branches | 8 | 0 |
-| Fully covered modules | 5/10 | 10/10 |
-
-| Backend module | Statements | Branches | Combined coverage |
-|---|---:|---:|---:|
-| `analysis_service.py` | 50 | 0 | 100% |
-| `analytics.py` | 434 | 152 | 100% |
-| `data_cleaning.py` | 17 | 6 | 100% |
-| `data_exploration.py` | 203 | 34 | 100% |
-| `data_loader.py` | 71 | 34 | 100% |
-| `data_pipeline.py` | 23 | 4 | 100% |
-| `data_quality.py` | 16 | 0 | 100% |
-| `data_validation.py` | 85 | 40 | 100% |
-| `report_generator.py` | 12 | 0 | 100% |
-| `schema_mapping.py` | 34 | 16 | 100% |
-| **Total** | **945** | **286** | **100%** |
-
-Verified locally on December 16, 2026, using Python 3.12.1 on Windows, pytest-cov 7.1.0 and coverage.py 7.18.0. The HTML report confirms zero missing or excluded statements and zero partial branches. This historical run covered the data layer before API development; the expanded backend was separately measured on December 23 and December 25, 2026.
-
-Full measured coverage does not guarantee defect-free software, exhaustive input testing, or production readiness. The latest statement and branch coverage applies to the measured Python backend, including the current API and SQL analytics engine. It includes the implemented query endpoint and query modules, but does not cover future dashboard or AI components.
+The baseline was measured locally with Python 3.12.1 on Windows. Coverage reflects executed statements and branch paths; it does not establish defect-free software, exhaustive testing or production readiness.
 
 ### Additional Quality Checks
 
-Dependency consistency:
-
 ```bash
 python -m pip check
-```
-
-Python syntax compilation:
-
-```bash
-python -m compileall -q backend tests
-```
-
-Git whitespace validation:
-
-```bash
+python -m compileall -q backend frontend tests tests_frontend
 git diff --check
 ```
 
-Automated tests, real dataset execution, and regression checks are used together to support analytical correctness.
-
----
-
-## Installation and Usage
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/dygozturk/InsightAI.git
-cd InsightAI
-```
-
-### 2. Create a Virtual Environment
-
-```bash
-python -m venv .venv
-```
-
-### 3. Activate the Virtual Environment
-
-Windows PowerShell:
-
-```powershell
-.venv\Scripts\Activate.ps1
-```
-
-Linux or macOS:
-
-```bash
-source .venv/bin/activate
-```
-
-### 4. Install Dependencies
-
-Install runtime dependencies:
-
-```bash
-python -m pip install -r requirements.txt
-```
-
-Install development and testing dependencies:
-
-```bash
-python -m pip install -r requirements-dev.txt
-```
-
-### 5. Prepare the Dataset
-
-Download the Online Retail II dataset from the UCI Machine Learning Repository.
-
-Place the Excel file in:
-
-```text
-data/raw/online_retail_II.xlsx
-```
-
-### 6. Run the Analysis Pipeline
-
-Run sample mode:
-
-```bash
-python -m backend.data_exploration
-```
-
-Run full first-worksheet mode:
-
-```bash
-python -m backend.data_exploration --full
-```
-
-The program performs:
-
-1. Dataset loading
-2. Dataset validation
-3. Transaction classification
-4. Data quality assessment
-5. Data exploration and presentation of intermediate results
-6. Data cleaning
-7. Sales analytics
-8. Product analytics
-9. Customer analytics
-10. Time-series analytics
-11. JSON report generation
-12. Performance reporting
-
-### 7. Run the Local API
-
-```bash
-python -m uvicorn backend.api.main:app --reload
-```
-
-Visit `http://127.0.0.1:8000/docs` to test health, report-upload and structured-query endpoints. See [REST API](#rest-api) for request instructions and response examples.
-
-### 8. Run Automated Tests
-
-Run all tests:
-
-```bash
-python -m pytest tests/ -v
-```
-
-Run tests with compact output:
-
-```bash
-python -m pytest tests/ -q
-```
-
-Run analytics tests:
-
-```bash
-python -m pytest tests/test_analytics.py -v
-```
-
----
-
-Run service and CLI tests:
-
-```bash
-python -m pytest tests/test_analysis_service.py tests/test_data_exploration.py -v
-```
-
----
-
-Run schema mapping and input validation tests:
-
-```bash
-python -m pytest tests/test_schema_mapping.py tests/test_data_loader.py tests/test_data_validation.py -v
-```
-
----
-
-Run API tests independently:
-
-```bash
-python -m pytest tests/test_api.py tests/test_api_schemas.py tests/test_api_upload.py tests/test_api_analysis_schemas.py tests/test_api_errors.py tests/test_api_request_limits.py tests/test_api_query_schemas.py tests/test_api_query.py -v
-```
-
----
-
-Run the structured query tests independently:
-
-```bash
-python -m pytest tests/test_query_plan.py tests/test_query_builder.py tests/test_query_executor.py tests/test_query_service.py -v
-```
-
----
-
-### 9. Measure Test Coverage
-
-Reproduce the latest statement and branch coverage command:
-
-```bash
-python -m pytest tests/ -q --cov=backend --cov-branch --cov-report=term-missing
-```
-
-Generate an HTML report from the latest coverage data:
+To generate an HTML coverage report after running pytest with coverage, use:
 
 ```bash
 python -m coverage html
 ```
 
-Open `htmlcov/index.html` in a browser, or use Windows PowerShell:
-
-```powershell
-Start-Process htmlcov/index.html
-```
-
-The generated `.coverage` file and `htmlcov/` directory are excluded from Git. Run the dependency, syntax compilation and Git whitespace checks before committing changes.
-
----
-
-## Development Roadmap
-
-### Phase 1 — Project Foundation
-
-- [x] Repository initialization
-- [x] Virtual environment setup
-- [x] Modular backend architecture
-- [x] Dataset exploration
-- [x] Project documentation
-- [x] Dependency management
-
-### Phase 2 — Data Quality and Preprocessing
-
-- [x] CSV and Excel data loading
-- [x] File validation
-- [x] Dataset schema validation
-- [x] English and Turkish retail column aliases
-- [x] Schema mapping and conflict detection
-- [x] Alias-aware identifier preservation
-- [x] Data type normalization
-- [x] Missing value analysis
-- [x] Duplicate detection
-- [x] Transaction classification
-- [x] Reusable cleaning functions
-- [x] Automated cleaning pipeline
-- [x] Structured quality reporting
-
-### Phase 3 — Analytics Engine
-
-- [x] Revenue and order analytics
-- [x] Product performance analytics
-- [x] Sales volume analytics
-- [x] Customer behavior analytics
-- [x] Customer retention indicators
-- [x] Customer data coverage
-- [x] Customer revenue coverage
-- [x] Daily revenue analytics
-- [x] Daily order analytics
-- [x] Monthly revenue analytics
-- [x] Monthly order analytics
-- [x] Monthly average order value
-- [x] Monthly units sold
-- [x] Month-over-month revenue growth
-- [x] Missing month detection
-- [x] Time-series coverage
-- [x] Partial boundary-month detection
-- [x] Growth reliability assessment
-- [x] Shared sales calculations
-- [x] Shared product rankings
-- [x] Shared customer calculations
-- [x] Shared daily calculations
-- [x] Shared monthly calculations
-- [x] Performance profiling
-- [x] Performance optimization
-- [x] Full first-worksheet validation
-- [x] Regression testing
-- [x] Structured JSON output validation
-
-### Phase 4 — Analysis Service and Data Layer Integration
-
-- [x] Central Analysis Service
-- [x] Data loading and validation integration
-- [x] Cleaning pipeline integration
-- [x] Analytics engine integration
-- [x] Centralized report generation
-- [x] Service-level error handling
-- [x] Service-level automated testing
-- [x] Detailed analysis result and stage timings
-- [x] CLI service integration and automated testing
-- [x] Sample and full first-worksheet report parity
-- [x] Schema mapping integration with validation, service and CLI
-- [x] Post-mapping sample and full first-worksheet regression checks
-- [x] Statement and branch coverage measurement
-- [x] Additional coverage-focused regression tests
-- [x] 100% measured backend coverage and HTML reporting
-- [x] Data layer final validation for the current retail scope
-
-### Phase 5 — API and SQL Integration
-
-- [x] FastAPI backend and health endpoint
-- [x] Multipart CSV and Excel upload endpoint
-- [x] API-level dataset schema validation via the Analysis Service
-- [x] Analytical JSON report returned by the upload endpoint
-- [x] API response validation with Pydantic models
-- [x] Swagger UI and OpenAPI documentation
-- [x] API integration and response schema testing for current endpoints
-- [x] Centralized JSON error handling and documented error responses
-- [x] ASGI request-size protection and temporary-file handling
-- [x] Request-size boundary, body replay, disconnect, and isolation testing
-- [x] DuckDB integration
-- [x] SQL-based implementations of built-in retail analytical queries
-- [x] Selectable Pandas and DuckDB engines in the Analysis Service
-- [x] Engine selection through REST API and CLI
-- [x] Benchmark on six dataset sizes with analytical report parity checks
-- [x] Strict structured query plans and allowlisted, parameterized SELECT generation
-- [x] In-memory DuckDB query execution with external access disabled
-- [x] Query Service integration with the retail data pipeline
-- [x] Structured query endpoint and typed response schemas
-- [x] Request-size protection, regression and failure-path checks for both analytical endpoints
-- [x] Manual Swagger checks and real-data API parity on a 10,000-row sample
-- [x] Final local API/SQL integration and regression validation for the current retail scope (1,749 tests; 100% measured backend coverage)
-
-Additional query capabilities, broader security evaluation and production controls are deferred to future requirements and the production-readiness phase. Arbitrary caller-supplied SQL is not part of this milestone.
-
-### Phase 6 — Visualization and Dashboard
-
-- [ ] Interactive KPI dashboard
-- [ ] Revenue trend visualization
-- [ ] Customer behavior visualization
-- [ ] Product performance charts
-- [ ] Time-series visualization
-- [ ] Data quality visualization
-- [ ] Dynamic filtering
-- [ ] User-friendly web interface
-
-### Phase 7 — Artificial Intelligence Integration
-
-- [ ] Natural-language data queries
-- [ ] LLM integration
-- [ ] AI-generated analytical explanations
-- [ ] Context-aware business insights
-- [ ] Analytical result validation
-- [ ] Growth reliability-aware interpretations
-- [ ] AI response evaluation using at least 50 natural-language questions (target: at least 90% accuracy; not yet measured)
-
-### Phase 8 — Deployment and Production Readiness
-
-- [ ] Continuous integration
-- [ ] Containerization
-- [ ] Logging and monitoring
-- [ ] Security improvements
-- [ ] End-to-end testing
-- [ ] Deployment
-- [ ] Release management for the complete MVP (the data-layer v0.1.0 milestone is already tagged)
-- [ ] User documentation and portfolio demo
+Open `htmlcov/index.html` in a browser. Coverage artifacts are generated locally and are not committed.
 
 ---
 
@@ -2004,61 +1759,51 @@ Performance improvements are evaluated alongside regression tests and real datas
 - The request-size middleware protects POST /analysis/upload and POST /analysis/query; production-level concurrency, rate limiting, authentication, timeout and resource policies still need evaluation.
 - The structured query result limit bounds returned rows, not necessarily the scan, aggregation, parsing or memory costs. External access is disabled in the DuckDB connection, but this is not a complete security sandbox.
 - Structured query API parity was checked on a 10,000-row real-data CSV sample. Whole-workbook API scalability and exhaustive plan parity have not been established.
-- The latest reported 100% statement and branch coverage applies only to the measured backend code and is not a guarantee of production readiness.
+- The latest verified full-suite 100% coverage result refers to the baseline revision; post-localization full regression and additional locale-specific tests are pending. Coverage does not guarantee production readiness.
 - Built-in SQL-based analytics and validated structured SELECT queries are implemented through DuckDB. No user-provided SQL is accepted; natural-language-to-plan generation remains planned.
-- Interactive dashboards and natural-language interfaces are not yet implemented.
+- The local interactive dashboard is implemented. Full localization (including remaining API errors), responsive presentation, representative large-dataset UI checks and complete regression validation remain in progress. Natural-language interfaces are not yet implemented.
 - LLM integration is planned for a future development phase.
+
+---
+
+## Development Roadmap
+
+| Area | Scope | Status |
+|---|---|---|
+| Data foundation | Retail loading, validation, aliases, quality assessment and cleaning | Implemented |
+| Analytics engine | Sales, products, customers, time series, reliability and optimized summaries | Implemented |
+| Service and reporting | Central analysis service, CLI and structured JSON reports | Implemented |
+| API and structured SQL | Typed FastAPI endpoints, request protection, dual engines and validated query plans | Implemented for local retail scope |
+| Visualization and dashboard | Sales and quality charts, query form, UI language support | In progress; core interface implemented |
+| AI integration | Natural-language query plans, LLM explanations, grounded insights and analytical evaluation | Planned |
+| Production readiness | CI, containerization, authentication, monitoring, capacity and security evaluation, deployment | Planned |
+
+The next dashboard priorities are complete localization and validation, responsive presentation, documentation and representative dataset UI checks. Planned AI evaluation includes at least 50 natural-language questions with a target of at least 90% accuracy; no AI accuracy result has been measured.
 
 ---
 
 ## Documentation
 
-Project documentation is maintained in the `docs/` directory.
+- [Analytics Engine Benchmark](docs/analytics_benchmark.md) — dual-engine timing methodology and report parity.
+- [Structured Query Engine](docs/query_engine.md) — query contract, architecture, API examples, validation and limitations.
+- [Interactive OpenAPI documentation](http://127.0.0.1:8000/docs) — available while the local API is running.
 
-- [Analytics Engine Benchmark](docs/analytics_benchmark.md) — dual-engine performance and report parity.
-- [Structured Query Engine](docs/query_engine.md) — architecture, query contract, API examples, safeguards, test evidence and limitations.
+## License
 
-Documentation supports the development process through:
+Copyright © 2026 Duygu Öztürk. All rights reserved.
 
-- Project architecture documentation
-- Technical implementation notes
-- Development progress tracking
-- Testing strategies
-- Analytical calculation definitions
-- Performance optimization decisions
-- Profiling result analysis
-- Regression validation
-- Future development planning
+InsightAI is publicly available for portfolio review and professional evaluation. The accompanying [LICENSE](LICENSE) permits local execution of the unmodified project solely for evaluation purposes; no broader permission is granted beyond applicable law, GitHub's Terms of Service or the copyright holder's express written permission.
 
-### Recent Development Milestones
-
-| Date | Milestone | Outcome |
-|---|---|---|
-| December 16, 2026 | Data layer v0.1.0 | 1,055 tests; historical 100% statement and branch coverage |
-| December 17, 2026 | FastAPI foundation | Upload analysis, typed responses and 1,118 passing tests |
-| December 18, 2026 | API validation expansion | 1,325 passing tests; expanded schema and integration scenarios |
-| December 20, 2026 | Standardized errors | 1,355 passing tests; documented OpenAPI error responses and manual HTTP 415 verification |
-| December 20, 2026 | Request-size middleware | 1,368 passing tests; 100% measured backend statement coverage |
-| December 23, 2026 | Dual analytics engines | Pandas/DuckDB selection through service, API and CLI; 1,537 passing tests |
-| December 23, 2026 | Engine benchmarking | 1,548 passing tests; 100% measured backend statement and branch coverage; parity passed for all six dataset sizes |
-| December 24, 2026 | README reconciliation | Updated coverage, engine status, usage, benchmark summaries and roadmap |
-| December 24–25, 2026 | Structured query plan, builder and executor | 1,654 tests; allowlisted SQL, parameter binding and connection configuration |
-| December 24–25, 2026 | Retail Query Service | 1,680 tests; shared preprocessing and JSON-compatible query results |
-| December 25, 2026 | Structured query API | 1,749 tests; 100% measured backend coverage, typed response and both-endpoint request protection |
-| December 25, 2026 | Real-data API parity | Four checks passed on a 10,000-row CSV sample; Phase 5 documented for current local retail scope |
+The notice applies to original project materials for which the author holds the copyright. Third-party software, dependencies and datasets retain their respective terms. The Online Retail II dataset is separately licensed under CC BY 4.0; see [Dataset](#dataset).
 
 ---
 
 ## Author
 
-**Duygu Ozturk**
+**Duygu Öztürk** — Computer Engineering Graduate
 
-Computer Engineering Graduate
+Interests: Artificial Intelligence, Machine Learning, Data Analytics and Software Engineering.
 
-Interested in Artificial Intelligence, Machine Learning, Data Analytics, and Software Engineering.
+GitHub: [dygozturk](https://github.com/dygozturk)
 
-GitHub: https://github.com/dygozturk
-
----
-
-*InsightAI is an independently developed portfolio project focused on building a reliable, scalable, and intelligent foundation for data-driven decision support.*
+InsightAI is an independently developed portfolio project focused on reliable, interpretable analytical workflows and evidence-based engineering.
