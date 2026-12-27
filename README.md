@@ -6,11 +6,8 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-REST%20API-009688?logo=fastapi)
 ![Streamlit](https://img.shields.io/badge/Streamlit-Dashboard-FF4B4B?logo=streamlit&logoColor=white)
 ![Plotly](https://img.shields.io/badge/Plotly-Interactive%20Charts-3F4F75?logo=plotly&logoColor=white)
-![Tests](https://img.shields.io/badge/Verified%20Baseline-1900%20Tests%20Passed-success?logo=pytest)
-![Coverage](https://img.shields.io/badge/Baseline%20Coverage-100%25-success)
-![Analytics](https://img.shields.io/badge/Analytics-27%20Output%20Fields-blue)
-![Languages](https://img.shields.io/badge/UI%20Languages-5-blue)
-![Status](https://img.shields.io/badge/Status-In%20Development-orange)
+
+![2,050 tests passed | 100% coverage | 27 analytical output fields | 5 interface languages | In Development](docs/assets/project-status.svg)
 
 ## Project Overview
 
@@ -28,11 +25,11 @@ The current implementation focuses on a validated retail schema and local execut
 - 27 structured analytical output fields, including sales, product, customer and time-series metrics.
 - Selectable Pandas and DuckDB report engines; report parity passed at six tested sizes from 1,000 to 525,461 raw records.
 - Validated structured queries with four metrics, two grouping dimensions, exact-match filters, sorting, bounded results and internally generated parameterized DuckDB SQL.
-- Interactive Streamlit dashboard with Plotly visualizations, data quality summaries, query forms and localized results in five languages.
+- Interactive Streamlit dashboard with Plotly visualizations, data quality summaries, query forms, localized values and safe API error messages in five languages.
 - FastAPI endpoints, Pydantic schemas, standardized JSON error responses, protected multipart upload routes and interactive OpenAPI documentation.
 - Full first-worksheet validation: 525,461 transactions, 504,730 cleaned records and 96.05% retention.
 - Recorded analytics execution improvement from 9.80 s to 0.91 s; profiling showed an 82.49% reduction in cumulative analytics execution time (workload-specific measurements).
-- Verified full regression baseline: 1,900 passing tests with 100% measured statement and branch coverage at commit `86875c1`. Localization changes are undergoing full regression validation; see [Testing and Quality Assurance](#testing-and-quality-assurance).
+- Verified full regression: 2,050 passing automated tests with 100% measured statement and branch coverage across the backend and frontend. See [Testing and Quality Assurance](#testing-and-quality-assurance).
 
 ## Current Project Status
 
@@ -44,7 +41,7 @@ The current implementation focuses on a validated retail schema and local execut
 | Pandas and DuckDB analytics engines | Implemented; real-data parity evaluated |
 | Local REST API and structured query engine | Implemented and validated for the current retail scope |
 | Interactive Streamlit dashboard and dynamic query builder | Implemented; ongoing UI refinement |
-| Multilingual interface and localized formatting | Implemented for the main UI; remaining localization and regression checks in progress |
+| Multilingual interface, localized formatting and API error messages | Implemented for application-controlled UI; language-switching regression tests passed |
 | Natural-language queries and AI explanations | Planned |
 | Production deployment, security and scalability validation | Planned |
 
@@ -110,7 +107,7 @@ python -m uvicorn backend.api.main:app --host 127.0.0.1 --port 8000
 In a second terminal, activate the same environment and run:
 
 ```bash
-python -m streamlit run frontend/app.py
+python -m streamlit run frontend/app.py --server.address 127.0.0.1
 ```
 
 - Dashboard: http://127.0.0.1:8501
@@ -175,7 +172,9 @@ The Streamlit application provides a visual interface for the local analytical A
 
 The query builder submits a structured plan to `/analysis/query`. It uses DuckDB independently of the report engine and does not accept arbitrary SQL. Query results are cleared when the source dataset changes; a report-engine change does not require clearing the structured query results.
 
-The interface supports English, Türkçe, Deutsch, Italiano and Français through `frontend/i18n.py` and JSON catalogs in `frontend/locales/`. Each language currently has 93 translation keys. Internal API field names, stock codes, customer identifiers, country values and original product descriptions retain their original meaning. Number separators, date presentation and percentages are localized at the display layer. The remaining API error-message localization, responsive presentation and comprehensive language-switching regression checks are not yet complete.
+The interface supports English, Türkçe, Deutsch, Italiano and Français through `frontend/i18n.py` and JSON catalogs in `frontend/locales/`. Each language contains 115 translation keys, including 22 API error-message keys. Internal API field names, stock codes, customer identifiers, country values and original product descriptions retain their original meaning. Number separators, date presentation and percentages are localized at the display layer.
+
+`frontend/error_messages.py` maps known API error codes and recognized code/detail pairs to localized user-facing messages. Unrecognized details fall back to a general message for the error code; unknown codes use a generic API error message. The backend's error response contract is unchanged. Connection, report and query errors are rendered in the selected language, and existing results and errors survive language changes without repeating API requests. Application-controlled text is localized; framework-provided controls may still display their own default labels.
 
 Run the API and dashboard in two terminals as described in [Installation and Usage](#installation-and-usage).
 
@@ -333,9 +332,12 @@ See [Structured Query Engine](docs/query_engine.md) for the query contract, arch
 - Five interface languages: English, Turkish, German, Italian and French
 - Central JSON translation catalogs, with English fallback and stable internal identifiers
 - Localized KPI values, percentages, chart labels, hover labels, date presentation and query tables
+- Centralized localized API error messages with code-specific and generic fallbacks that avoid displaying unrecognized technical error details
 - Independent analysis and query session state; changing the report engine does not change the structured query engine
+- Language switching preserves current reports, query results and error state without additional API calls
+- Translation catalog consistency, fallback behavior and language-switching regression tests
 
-Translation applies to UI display text, not the original dataset values or the API schema. Localization of remaining backend error messages and full multi-language regression validation are in progress.
+Translation applies to application-controlled display text, not the original dataset values or the API schema.
 
 ### 12. Software Quality
 
@@ -352,7 +354,7 @@ Translation applies to UI display text, not the original dataset values or the A
 - Cross-metric consistency checks
 - Statement and branch coverage measurement
 - HTML coverage reporting
-- Frontend component, chart, formatter, query-builder, API-client and Streamlit AppTest coverage
+- Frontend component, chart, formatter, query-builder, API-client, localization, error-message and Streamlit AppTest coverage
 
 ---
 
@@ -383,6 +385,8 @@ flowchart TD
     Q --> W[Localized Dashboard KPIs and Charts]
     R -. Rejected request .-> X[Standardized JSON Error]
     V -. Validation or analysis failure .-> X
+    X --> Y[Frontend Error Localization]
+    Y --> Z[Localized User-Facing Error]
 ```
 
 The modular design separates data loading, validation, preprocessing, analytical calculations, and reporting responsibilities.
@@ -818,6 +822,7 @@ InsightAI/
 │   ├── api_client.py
 │   ├── charts.py
 │   ├── components.py
+│   ├── error_messages.py
 │   ├── formatters.py
 │   ├── i18n.py
 │   ├── query_builder.py
@@ -870,14 +875,19 @@ InsightAI/
 │   ├── test_frontend_app.py
 │   ├── test_frontend_charts.py
 │   ├── test_frontend_components.py
+│   ├── test_frontend_error_messages.py
 │   ├── test_frontend_formatters.py
+│   ├── test_frontend_i18n.py
 │   └── test_frontend_query_builder.py
 │
 ├── htmlcov/  # Generated locally
 ├── .coverage  # Generated locally
 ├── docs/
 │   ├── analytics_benchmark.md
-│   └── query_engine.md
+│   ├── query_engine.md
+│   ├── third_party_licenses.md
+│   └── assets/
+│       └── project-status.svg
 ├── requirements.txt
 ├── requirements-dev.txt
 ├── requirements-frontend.txt
@@ -926,6 +936,7 @@ The raw dataset, generated reports, profiling files, `.coverage` and `htmlcov/` 
 | `query_builder.py` | Structured query form, response validation and localized result presentation |
 | `formatters.py` | Numeric, percentage and date display formatting |
 | `i18n.py` and `locales/` | Translation lookup, language normalization, cached JSON catalogs and fallback |
+| `error_messages.py` | Safe localized error selection from known API codes and recognized detail messages |
 
 ---
 
@@ -1547,41 +1558,43 @@ reports/data_quality_report_full.json
 
 InsightAI uses automated unit, parameterized, integration, regression and Streamlit AppTest tests, together with real-data validation and cross-engine parity checks.
 
-### Verified Full-Suite Regression Baseline
+### Verified Full-Suite Regression
 
-The latest completed full backend-and-frontend regression available for this documentation was recorded at commit `86875c1` (before the multilingual/localized-formatting update). It measured 1,900 passing tests with no uncovered statements or partial branches.
+The current implementation passed the full backend and frontend regression suite locally, with no missed statements or partial branches.
 
 | Scope | Passing tests | Statements | Branches | Measured coverage |
 |---|---:|---:|---:|---:|
 | Backend | 1,749 | 1,546 | 420 | 100% |
-| Frontend | 151 | 383 | 110 | 100% |
-| **Full suite** | **1,900** | **1,929** | **530** | **100%** |
+| Frontend | 301 | 464 | 120 | 100% |
+| **Full suite** | **2,050** | **2,010** | **540** | **100%** |
 
-Full regression command (re-run on the current revision to obtain current results):
+Full regression command:
 
 ```bash
 python -m pytest tests/ tests_frontend/ -q --cov=backend --cov=frontend --cov-branch --cov-report=term-missing
 ```
 
-Recorded baseline output:
+Recorded local output:
 
 ```text
 Name     Stmts    Miss    Branch    BrPart    Cover
-TOTAL     1929       0       530         0     100%
-1900 passed in 204.08s (0:03:24)
+TOTAL     2010       0       540         0     100%
+2050 passed in 347.66s (0:05:47)
 ```
+
+The status badges summarize verified local results, not a live CI or production-readiness assessment. Re-run the suite to verify future revisions.
 
 ### Localization Validation
 
-The localized dashboard and query-result changes are available in commit `6b66ea9`. The following targeted runs were reported for the localization work. They are **not additive** to the full-suite baseline.
+Five-language translation and formatting checks, safe API error fallbacks and language-switching behavior are covered by the frontend regression suite. Selected test groups are shown below; their counts are included in the 301 frontend tests, not additional to them.
 
-| Tested scope | Passing tests | Statements | Branches | Measured coverage |
-|---|---:|---:|---:|---:|
-| `frontend.charts` | 40 | 75 | 18 | 100% |
-| `frontend.components` and `frontend.query_builder` | 38 | 151 | 40 | 100% |
-| `frontend.formatters` (existing tests after localized number/percentage functions) | 16 | 25 | 10 | 80% |
+| Test group | Passing tests | Measured coverage of module |
+|---|---:|---:|
+| Streamlit application (`frontend.app`) | 26 | 100% |
+| Localized API error messages (`frontend.error_messages`) | 122 | 100% |
+| Translation utilities and catalog consistency (`frontend.i18n`) | 24 | 100% |
 
-The formatter run predates the final date-format helper update and is not a measurement of that final module. The complete suite has not yet been re-run after all localization changes. Five-language visual checks, direct translation/catalog tests and additional formatter and app regression assertions are still required. The badges at the top of this README describe the verified full-suite baseline, not a live CI status or a current-revision coverage claim.
+Tests exercise English fallback, unknown translation keys, matching translation placeholders across all five catalogs, error code/detail matching, generic error fallback, report/query state preservation, and error retranslation without repeated API calls. Manual local interface checks also confirmed localized connection errors and language switching.
 
 ### Testing Coverage Areas
 
@@ -1656,7 +1669,10 @@ The formatter run predates the final date-format helper update and is not a meas
 - Query form submission, result schema validation and presentation
 - Streamlit AppTest workflows, analysis/query state isolation and dataset-change resets
 
-Additional locale-specific assertions, formatter tests and full language-switching regressions remain in progress.
+- Five-language number, percentage, date and message localization
+- Translation key and placeholder consistency, English fallback and unknown translation keys
+- Known error code/detail mappings, safe generic messages and suppression of unrecognized technical details
+- Health, report and query error retranslation and result preservation on language changes without additional API requests
 
 Parameterized tests are used to validate multiple input scenarios while minimizing duplicated test code.
 
@@ -1668,7 +1684,7 @@ json.dumps(summary, allow_nan=False)
 
 This helps identify invalid non-finite numerical values before serialization and API response generation.
 
-### Backend Coverage Breakdown (Verified Baseline)
+### Backend Coverage Breakdown
 
 | Backend module | Statements | Missing | Branches | Partial | Coverage |
 |---|---:|---:|---:|---:|---:|
@@ -1698,7 +1714,22 @@ This helps identify invalid non-finite numerical values before serialization and
 | `sql_engine.py` | 149 | 0 | 52 | 0 | 100% |
 | **Total** | **1,546** | **0** | **420** | **0** | **100%** |
 
-The baseline was measured locally with Python 3.12.1 on Windows. Coverage reflects executed statements and branch paths; it does not establish defect-free software, exhaustive testing or production readiness.
+### Frontend Coverage Breakdown
+
+| Frontend module | Statements | Missing | Branches | Partial | Coverage |
+|---|---:|---:|---:|---:|---:|
+| `__init__.py` | 0 | 0 | 0 | 0 | 100% |
+| `api_client.py` | 57 | 0 | 10 | 0 | 100% |
+| `app.py` | 122 | 0 | 36 | 0 | 100% |
+| `charts.py` | 75 | 0 | 18 | 0 | 100% |
+| `components.py` | 75 | 0 | 20 | 0 | 100% |
+| `error_messages.py` | 6 | 0 | 0 | 0 | 100% |
+| `formatters.py` | 28 | 0 | 10 | 0 | 100% |
+| `i18n.py` | 25 | 0 | 6 | 0 | 100% |
+| `query_builder.py` | 76 | 0 | 20 | 0 | 100% |
+| **Total** | **464** | **0** | **120** | **0** | **100%** |
+
+These measurements were recorded locally with Python 3.12.1 on Windows. Coverage reflects executed statements and branch paths; it does not establish defect-free software, exhaustive testing or production readiness.
 
 ### Additional Quality Checks
 
@@ -1759,9 +1790,8 @@ Performance improvements are evaluated alongside regression tests and real datas
 - The request-size middleware protects POST /analysis/upload and POST /analysis/query; production-level concurrency, rate limiting, authentication, timeout and resource policies still need evaluation.
 - The structured query result limit bounds returned rows, not necessarily the scan, aggregation, parsing or memory costs. External access is disabled in the DuckDB connection, but this is not a complete security sandbox.
 - Structured query API parity was checked on a 10,000-row real-data CSV sample. Whole-workbook API scalability and exhaustive plan parity have not been established.
-- The latest verified full-suite 100% coverage result refers to the baseline revision; post-localization full regression and additional locale-specific tests are pending. Coverage does not guarantee production readiness.
 - Built-in SQL-based analytics and validated structured SELECT queries are implemented through DuckDB. No user-provided SQL is accepted; natural-language-to-plan generation remains planned.
-- The local interactive dashboard is implemented. Full localization (including remaining API errors), responsive presentation, representative large-dataset UI checks and complete regression validation remain in progress. Natural-language interfaces are not yet implemented.
+- The local interactive dashboard includes localized application messages, API errors and analytical display formatting in five languages. Framework-provided labels, responsive presentation and representative large-dataset UI checks remain areas for refinement. Natural-language interfaces are not yet implemented.
 - LLM integration is planned for a future development phase.
 
 ---
@@ -1774,11 +1804,11 @@ Performance improvements are evaluated alongside regression tests and real datas
 | Analytics engine | Sales, products, customers, time series, reliability and optimized summaries | Implemented |
 | Service and reporting | Central analysis service, CLI and structured JSON reports | Implemented |
 | API and structured SQL | Typed FastAPI endpoints, request protection, dual engines and validated query plans | Implemented for local retail scope |
-| Visualization and dashboard | Sales and quality charts, query form, UI language support | In progress; core interface implemented |
+| Visualization and dashboard | Sales and quality charts, query form, five-language formatting and API error messages | Core implementation validated; responsive refinements and representative UI checks planned |
 | AI integration | Natural-language query plans, LLM explanations, grounded insights and analytical evaluation | Planned |
 | Production readiness | CI, containerization, authentication, monitoring, capacity and security evaluation, deployment | Planned |
 
-The next dashboard priorities are complete localization and validation, responsive presentation, documentation and representative dataset UI checks. Planned AI evaluation includes at least 50 natural-language questions with a target of at least 90% accuracy; no AI accuracy result has been measured.
+The next dashboard priorities are responsive presentation, refinement of framework-controlled UI labels where feasible, documentation and representative dataset UI checks. Planned AI evaluation includes at least 50 natural-language questions with a target of at least 90% accuracy; no AI accuracy result has been measured.
 
 ---
 
@@ -1786,6 +1816,7 @@ The next dashboard priorities are complete localization and validation, responsi
 
 - [Analytics Engine Benchmark](docs/analytics_benchmark.md) — dual-engine timing methodology and report parity.
 - [Structured Query Engine](docs/query_engine.md) — query contract, architecture, API examples, validation and limitations.
+- [Third-Party License Inventory](docs/third_party_licenses.md) — dependency license metadata and verification scope.
 - [Interactive OpenAPI documentation](http://127.0.0.1:8000/docs) — available while the local API is running.
 
 ## License

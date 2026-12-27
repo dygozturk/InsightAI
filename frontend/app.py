@@ -20,6 +20,8 @@ from frontend.components import (
     render_data_quality,
 )
 
+from frontend.error_messages import translate_api_error
+
 from frontend.i18n import (
     DEFAULT_LANGUAGE,
     LANGUAGE_LABELS,
@@ -106,13 +108,21 @@ def render_query_tab(
             st.session_state["query_result"] = result
 
         except APIClientError as exc:
-            st.session_state["query_error"] = exc.detail
+            st.session_state["query_error"] = (
+                exc.code,
+                exc.detail,
+            )
 
     result = st.session_state["query_result"]
     error = st.session_state["query_error"]
 
     if error is not None:
-        st.error(error)
+        st.error(
+            translate_api_error(
+                *error,
+                language=language,
+            )
+        )
 
     elif result is not None:
         st.caption(t("query.last_result"))
@@ -178,7 +188,7 @@ def main() -> None:
             except APIClientError as exc:
                 st.session_state["api_status"] = (
                     "error",
-                    exc.detail,
+                    (exc.code, exc.detail),
                 )
 
         api_status = st.session_state["api_status"]
@@ -193,7 +203,12 @@ def main() -> None:
                 st.warning(t(message))
 
             else:
-                st.error(message)
+                st.error(
+                    translate_api_error(
+                        *message,
+                        language=language,
+                    )
+                )
 
         st.divider()
 
@@ -262,7 +277,10 @@ def main() -> None:
             st.session_state["analysis_report"] = report
 
         except APIClientError as exc:
-            st.session_state["analysis_error"] = exc.detail
+            st.session_state["analysis_error"] = (
+                exc.code,
+                exc.detail,
+            )
 
     report = st.session_state["analysis_report"]
     error = st.session_state["analysis_error"]
@@ -278,7 +296,12 @@ def main() -> None:
     with sales_tab:
 
         if error is not None:
-            st.error(error)
+            st.error(
+                translate_api_error(
+                    *error,
+                    language=language,
+                )
+            )
 
         elif report is not None:
             st.success(t("analysis.completed"))

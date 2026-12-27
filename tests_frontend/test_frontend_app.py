@@ -82,7 +82,8 @@ def test_initial_dashboard(dashboard):
     assert at.session_state["api_status"] is None
     assert at.session_state["analysis_report"] is None
     assert at.session_state["analysis_selection"] is None
-    assert at.sidebar.selectbox[0].value == "pandas"
+    assert at.sidebar.selectbox(key="analytics_engine").value == "pandas"
+    assert at.sidebar.selectbox(key="language").value == "en"
 
     assert "Sales Overview" in [
         title.value for title in at.title
@@ -110,7 +111,7 @@ def test_initial_dashboard(dashboard):
         (
             None,
             "error",
-            "Connection failed.",
+            "Unable to connect to the InsightAI API.",
         ),
     ],
 )
@@ -216,7 +217,7 @@ def test_selection_change_clears_report(
     assert at.session_state["analysis_report"] is not None
 
     if change == "engine":
-        at.sidebar.selectbox[0].select_index(1).run()
+        at.sidebar.selectbox(key="analytics_engine").select_index(1).run()
 
     elif change == "content":
         upload_dataset(
@@ -248,19 +249,20 @@ def test_analysis_error_and_retry(dashboard):
 
     client.analyze_dataset.side_effect = APIClientError(
         "unprocessable_entity",
-        "Invalid dataset.",
+        "Invalid or unreadable dataset.",
         422,
     )
 
     click_button(at, "Run analysis")
 
     assert at.session_state["analysis_error"] == (
-        "Invalid dataset."
+        "unprocessable_entity",
+        "Invalid or unreadable dataset.",
     )
 
     assert at.session_state["analysis_report"] is None
 
-    assert "Invalid dataset." in [
+    assert "Invalid or unreadable dataset." in [
         error.value for error in at.error
     ]
 
@@ -268,7 +270,8 @@ def test_analysis_error_and_retry(dashboard):
 
     assert not at.exception
     assert at.session_state["analysis_error"] == (
-        "Invalid dataset."
+        "unprocessable_entity",
+        "Invalid or unreadable dataset.",
     )
 
     client.analyze_dataset.side_effect = None
@@ -376,7 +379,7 @@ def test_analysis_renders_all_charts(dashboard):
     client.analyze_dataset.assert_called_once()
 
     # A new engine selection must clear old results.
-    at.sidebar.selectbox[0].select_index(1).run()
+    at.sidebar.selectbox(key="analytics_engine").select_index(1).run()
 
     assert not at.exception
     assert len(at.metric) == 0
@@ -453,7 +456,7 @@ def test_analysis_renders_data_quality(dashboard):
     client.analyze_dataset.assert_called_once()
 
     # Switching engines must clear previous results.
-    at.sidebar.selectbox[0].select_index(1).run()
+    at.sidebar.selectbox(key="analytics_engine").select_index(1).run()
 
     assert not at.exception
     assert len(at.metric) == 0
@@ -590,7 +593,7 @@ def test_query_survives_unrelated_dashboard_actions(
     assert at.session_state["analysis_report"] is not None
     assert at.session_state["query_result"] == response
 
-    at.sidebar.selectbox[0].select_index(1).run()
+    at.sidebar.selectbox(key="analytics_engine").select_index(1).run()
 
     assert not at.exception
 
@@ -627,10 +630,13 @@ def test_query_error_and_successful_retry(dashboard):
 
     assert not at.exception
     assert at.session_state["query_result"] is None
-    assert at.session_state["query_error"] == "Query failed."
+    assert at.session_state["query_error"] == (
+        "connection_error",
+        "Query failed.",
+    )
 
     assert any(
-        error.value == "Query failed."
+        error.value == "Unable to connect to the InsightAI API."
         for error in at.error
     )
 
@@ -715,4 +721,163 @@ def test_query_resets_when_dataset_changes(
 
     assert len(at.dataframe) == 0
 
+    client.query_dataset.assert_called_once()
+
+@pytest.mark.parametrize(
+    "operation, code, detail, english_message, turkish_message",
+    [
+        (
+            "health",
+            "connection_error",
+            "Connection failed.",
+            "Unable to connect to the InsightAI API.",
+            "InsightAI API'sine bağlanılamadı.",
+        ),
+        (
+            "analysis",
+            "unprocessable_entity",
+            "Invalid or unreadable dataset.",
+            "Invalid or unreadable dataset.",
+            "Geçersiz veya okunamayan veri seti.",
+        ),
+        (
+            "query",
+            "connection_error",
+            "Query failed.",
+            "Unable to connect to the InsightAI API.",
+            "InsightAI API'sine bağlanılamadı.",
+        ),
+    ],
+)
+def test_error_retranslation_on_language_change(
+    dashboard,
+    operation,
+    code,
+    detail,
+    english_message,
+    turkish_message,
+):
+    at, client = dashboard
+
+    api_error = APIClientError(code, detail)
+
+    if operation == "health":
+        api_method = client.get_health
+        api_method.side_effect = api_error
+
+        click_button(at, "Check API status")
+
+        state_key = "api_status"
+        expected_state = ("error", (code, detail))
+
+    elif operation == "analysis":
+        api_method = client.analyze_dataset
+        api_method.side_effect = api_error
+
+        upload_dataset(at)
+        click_button(at, "Run analysis")
+
+        state_key = "analysis_error"
+        expected_state = (code, detail)
+
+    else:
+        api_method = client.query_dataset
+        api_method.side_effect = api_error
+
+        upload_dataset(at)
+        submit_dashboard_query(at)
+
+        state_key = "query_error"
+        expected_state = (code, detail)
+
+    assert not at.exception
+    assert at.session_state[state_key] == expected_state
+
+    assert english_message in [
+        error.value for error in at.error
+    ]
+
+    at.sidebar.selectbox(
+        key="language"
+    ).select("tr").run()
+
+    assert not at.exception
+    assert at.session_state["language"] == "tr"
+    assert at.session_state[state_key] == expected_state
+
+    assert turkish_message in [
+        error.value for error in at.error
+    ]
+
+    assert english_message not in [
+        error.value for error in at.error
+    ]
+
+    at.sidebar.selectbox(
+        key="language"
+    ).select("en").run()
+
+    assert not at.exception
+    assert at.session_state["language"] == "en"
+    assert at.session_state[state_key] == expected_state
+
+    assert english_message in [
+        error.value for error in at.error
+    ]
+
+    api_method.assert_called_once()
+
+
+def test_language_change_preserves_analysis_and_query(
+    dashboard,
+):
+    at, client = dashboard
+
+    response = make_query_response()
+    client.query_dataset.return_value = response
+
+    upload_dataset(at)
+
+    click_button(at, "Run analysis")
+    submit_dashboard_query(at)
+
+    report = at.session_state["analysis_report"]
+    query_result = at.session_state["query_result"]
+
+    analysis_selection = at.session_state[
+        "analysis_selection"
+    ]
+
+    query_selection = at.session_state[
+        "query_selection"
+    ]
+
+    assert report is not None
+    assert query_result == response
+
+    for language in ("tr", "de", "fr", "it", "en"):
+        at.sidebar.selectbox(
+            key="language"
+        ).select(language).run()
+
+        assert not at.exception
+        assert at.session_state["language"] == language
+
+        assert at.session_state["analysis_report"] == report
+        assert at.session_state["query_result"] == query_result
+
+        assert (
+            at.session_state["analysis_selection"]
+            == analysis_selection
+        )
+
+        assert (
+            at.session_state["query_selection"]
+            == query_selection
+        )
+
+        assert at.session_state["analysis_error"] is None
+        assert at.session_state["query_error"] is None
+
+    client.analyze_dataset.assert_called_once()
     client.query_dataset.assert_called_once()
