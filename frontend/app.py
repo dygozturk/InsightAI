@@ -28,6 +28,13 @@ from frontend.i18n import (
     translate,
 )
 
+from frontend.theme import (
+    DEFAULT_THEME,
+    get_theme,
+)
+
+from frontend.styles import build_dashboard_styles
+
 from frontend.query_builder import (
     render_query_builder,
     render_query_results,
@@ -45,6 +52,7 @@ def initialize_session_state() -> None:
 
     defaults = {
         "language": DEFAULT_LANGUAGE,
+        "theme_mode": DEFAULT_THEME,
         "api_status": None,
         "analysis_selection": None,
         "analysis_report": None,
@@ -147,6 +155,12 @@ def main() -> None:
 
     language = st.session_state["language"]
 
+    theme = get_theme(
+        st.session_state["theme_mode"]
+    )
+
+    st.html(build_dashboard_styles(theme))
+
     t = partial(translate, language=language)
 
     client = InsightAPIClient()
@@ -160,6 +174,13 @@ def main() -> None:
             options=list(LANGUAGE_LABELS),
             format_func=LANGUAGE_LABELS.__getitem__,
             key="language",
+        )
+
+        st.selectbox(
+            t("sidebar.theme"),
+            options=["light", "dark"],
+            format_func=lambda mode: t(f"theme.{mode}"),
+            key="theme_mode",
         )
 
         st.divider()
@@ -316,29 +337,34 @@ def main() -> None:
             sales_metrics = report.get("sales_metrics")
 
             if isinstance(sales_metrics, dict):
-                render_sales_kpis(
-                    sales_metrics,
-                    language=language,
-                )
+                with st.container(key="sales_kpis"):
+                    render_sales_kpis(
+                        sales_metrics,
+                        language=language,
+                    )
 
                 render_monthly_revenue(
                     sales_metrics,
                     language=language,
+                    theme=theme,
                 )
 
                 render_daily_revenue(
                     sales_metrics,
                     language=language,
+                    theme=theme,
                 )
 
                 render_monthly_orders(
                     sales_metrics,
                     language=language,
+                    theme=theme,
                 )
 
                 render_rankings(
                     sales_metrics,
                     language=language,
+                    theme=theme,
                 )
 
             else:
@@ -353,6 +379,7 @@ def main() -> None:
             render_data_quality(
                 report,
                 language=language,
+                theme=theme,
             )
 
             with st.expander(t("dataset.metadata")):

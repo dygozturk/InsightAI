@@ -1,3 +1,6 @@
+import json
+
+from copy import deepcopy
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -7,6 +10,7 @@ from streamlit.testing.v1 import AppTest
 from frontend import app as app_module
 from frontend import api_client as api_module
 from frontend.api_client import APIClientError
+from frontend.theme import DARK_THEME, LIGHT_THEME
 
 
 APP_PATH = Path(app_module.__file__)
@@ -307,6 +311,22 @@ def test_unavailable_sales_metrics(
 
     assert len(at.metric) == 0
 
+def assert_chart_theme(at, theme, count):
+    """Check the rendered Plotly layouts, not only widget state."""
+
+    charts = at.get("plotly_chart")
+
+    assert len(charts) == count
+
+    for chart in charts:
+        layout = json.loads(chart.proto.spec)["layout"]
+
+        assert layout["paper_bgcolor"] == theme.surface
+        assert layout["plot_bgcolor"] == theme.surface
+        assert layout["font"]["color"] == theme.text
+        assert layout["colorway"] == list(theme.chart_colors)
+
+
 def test_analysis_renders_all_charts(dashboard):
     at, client = dashboard
 
@@ -352,7 +372,7 @@ def test_analysis_renders_all_charts(dashboard):
     click_button(at, "Run analysis")
 
     assert len(at.metric) == 4
-    assert len(at.get("plotly_chart")) == 6
+    assert_chart_theme(at, LIGHT_THEME, 6)
 
     expected_titles = [
         "Monthly Revenue",
@@ -374,7 +394,20 @@ def test_analysis_renders_all_charts(dashboard):
     # Charts must survive unrelated interactions.
     click_button(at, "Check API status")
 
-    assert len(at.get("plotly_chart")) == 6
+    assert_chart_theme(at, LIGHT_THEME, 6)
+
+    for mode, theme in (
+        ("dark", DARK_THEME),
+        ("light", LIGHT_THEME),
+    ):
+        at.sidebar.selectbox(
+            key="theme_mode"
+        ).select(mode).run()
+
+        assert not at.exception
+        assert at.session_state["theme_mode"] == mode
+        assert len(at.metric) == 4
+        assert_chart_theme(at, theme, 6)
 
     client.analyze_dataset.assert_called_once()
 
@@ -444,14 +477,27 @@ def test_analysis_renders_data_quality(dashboard):
     assert metrics["Remaining Duplicates"] == "0"
     assert metrics["Missing Customers"] == "1"
 
-    assert len(at.get("plotly_chart")) == 1
+    assert_chart_theme(at, LIGHT_THEME, 1)
 
     # Unrelated interactions must preserve results.
     click_button(at, "Check API status")
 
     assert not at.exception
     assert len(at.metric) == 16
-    assert len(at.get("plotly_chart")) == 1
+    assert_chart_theme(at, LIGHT_THEME, 1)
+
+    for mode, theme in (
+        ("dark", DARK_THEME),
+        ("light", LIGHT_THEME),
+    ):
+        at.sidebar.selectbox(
+            key="theme_mode"
+        ).select(mode).run()
+
+        assert not at.exception
+        assert at.session_state["theme_mode"] == mode
+        assert len(at.metric) == 16
+        assert_chart_theme(at, theme, 1)
 
     client.analyze_dataset.assert_called_once()
 
@@ -881,3 +927,286 @@ def test_language_change_preserves_analysis_and_query(
 
     client.analyze_dataset.assert_called_once()
     client.query_dataset.assert_called_once()
+
+
+def test_theme_default_and_localized_options(dashboard):
+    at, client = dashboard
+
+    theme_selectbox = at.sidebar.selectbox(key="theme_mode")
+
+    assert at.session_state["theme_mode"] == "light"
+    assert theme_selectbox.value == "light"
+    assert theme_selectbox.label == "Appearance"
+    assert theme_selectbox.options == ["Light mode", "Dark mode"]
+
+    theme_selectbox.select("dark").run()
+
+    assert not at.exception
+    assert at.session_state["theme_mode"] == "dark"
+    assert at.sidebar.selectbox(key="theme_mode").value == "dark"
+
+    localized_options = [
+        ("tr", "Görünüm", "Gündüz modu", "Gece modu"),
+        ("de", "Darstellung", "Heller Modus", "Dunkler Modus"),
+        ("fr", "Apparence", "Mode clair", "Mode sombre"),
+        ("it", "Aspetto", "Modalità chiara", "Modalità scura"),
+        ("en", "Appearance", "Light mode", "Dark mode"),
+    ]
+
+    for language, label, light_label, dark_label in localized_options:
+        at.sidebar.selectbox(
+            key="language"
+        ).select(language).run()
+
+        assert not at.exception
+        assert at.session_state["language"] == language
+        assert at.session_state["theme_mode"] == "dark"
+
+        theme_selectbox = at.sidebar.selectbox(key="theme_mode")
+
+        assert theme_selectbox.value == "dark"
+        assert theme_selectbox.label == label
+        assert theme_selectbox.options == [light_label, dark_label]
+
+    at.sidebar.selectbox(
+        key="theme_mode"
+    ).select("light").run()
+
+    assert not at.exception
+    assert at.session_state["theme_mode"] == "light"
+    assert at.sidebar.selectbox(key="theme_mode").value == "light"
+
+    client.get_health.assert_not_called()
+    client.analyze_dataset.assert_not_called()
+    client.query_dataset.assert_not_called()
+
+
+def test_theme_change_preserves_analysis_query_and_api_status(
+    dashboard,
+):
+    at, client = dashboard
+
+    response = make_query_response()
+    client.query_dataset.return_value = response
+
+    upload_dataset(at)
+    click_button(at, "Check API status")
+    click_button(at, "Run analysis")
+    submit_dashboard_query(at)
+
+    assert not at.exception
+    assert at.session_state["api_status"] == (
+        "healthy",
+        "status.api_connected",
+    )
+    assert at.session_state["analysis_report"] == (
+        client.analyze_dataset.return_value
+    )
+    assert at.session_state["query_result"] == response
+    assert at.session_state["analysis_error"] is None
+    assert at.session_state["query_error"] is None
+
+    keys = (
+        "language",
+        "analytics_engine",
+        "api_status",
+        "analysis_selection",
+        "analysis_report",
+        "analysis_error",
+        "query_selection",
+        "query_result",
+        "query_error",
+    )
+
+    expected_state = {
+        key: deepcopy(at.session_state[key])
+        for key in keys
+    }
+
+    expected_metrics = [
+        (metric.label, metric.value)
+        for metric in at.metric
+    ]
+    expected_rows = at.dataframe[0].value.to_dict("records")
+
+    assert len(expected_metrics) == 4
+    assert expected_rows == [
+        {"Stock Code": "85050", "Units Sold": 3},
+    ]
+
+    for mode in ("dark", "light"):
+        at.sidebar.selectbox(
+            key="theme_mode"
+        ).select(mode).run()
+
+        assert not at.exception
+        assert at.session_state["theme_mode"] == mode
+
+        for key, value in expected_state.items():
+            assert at.session_state[key] == value
+
+        assert [
+            (metric.label, metric.value)
+            for metric in at.metric
+        ] == expected_metrics
+
+        assert (
+            at.dataframe[0].value.to_dict("records")
+            == expected_rows
+        )
+
+    client.get_health.assert_called_once()
+    client.analyze_dataset.assert_called_once()
+    client.query_dataset.assert_called_once()
+
+
+def test_theme_change_preserves_api_errors(dashboard):
+    at, client = dashboard
+
+    client.get_health.side_effect = APIClientError(
+        "connection_error",
+        "Connection failed.",
+    )
+
+    client.analyze_dataset.side_effect = APIClientError(
+        "unprocessable_entity",
+        "Invalid or unreadable dataset.",
+        422,
+    )
+
+    client.query_dataset.side_effect = APIClientError(
+        "connection_error",
+        "Query failed.",
+    )
+
+    upload_dataset(at)
+    click_button(at, "Check API status")
+    click_button(at, "Run analysis")
+    submit_dashboard_query(at)
+
+    expected_state = {
+        "api_status": (
+            "error",
+            ("connection_error", "Connection failed."),
+        ),
+        "analysis_error": (
+            "unprocessable_entity",
+            "Invalid or unreadable dataset.",
+        ),
+        "query_error": (
+            "connection_error",
+            "Query failed.",
+        ),
+    }
+
+    for key, value in expected_state.items():
+        assert at.session_state[key] == value
+
+    expected_messages = sorted(
+        error.value for error in at.error
+    )
+
+    assert expected_messages == sorted([
+        "Unable to connect to the InsightAI API.",
+        "Invalid or unreadable dataset.",
+        "Unable to connect to the InsightAI API.",
+    ])
+
+    for mode in ("dark", "light"):
+        at.sidebar.selectbox(
+            key="theme_mode"
+        ).select(mode).run()
+
+        assert not at.exception
+        assert at.session_state["theme_mode"] == mode
+
+        for key, value in expected_state.items():
+            assert at.session_state[key] == value
+
+        assert at.session_state["analysis_report"] is None
+        assert at.session_state["query_result"] is None
+
+        assert sorted(
+            error.value for error in at.error
+        ) == expected_messages
+
+    client.get_health.assert_called_once()
+    client.analyze_dataset.assert_called_once()
+    client.query_dataset.assert_called_once()
+
+
+def test_theme_change_applies_dashboard_styles(
+    dashboard,
+    monkeypatch,
+):
+    import streamlit as st
+
+    from frontend.styles import build_dashboard_styles
+
+    at, client = dashboard
+
+    render_html = Mock(wraps=st.html)
+    monkeypatch.setattr(st, "html", render_html)
+
+    for mode, theme in (
+        ("dark", DARK_THEME),
+        ("light", LIGHT_THEME),
+    ):
+        render_html.reset_mock()
+
+        at.sidebar.selectbox(
+            key="theme_mode"
+        ).select(mode).run()
+
+        assert not at.exception
+        assert at.session_state["theme_mode"] == mode
+
+        render_html.assert_any_call(
+            build_dashboard_styles(theme)
+        )
+
+    client.get_health.assert_not_called()
+    client.analyze_dataset.assert_not_called()
+    client.query_dataset.assert_not_called()
+
+
+
+def test_sales_kpis_use_dedicated_style_container(
+    dashboard,
+    monkeypatch,
+):
+    import streamlit as st
+
+    at, client = dashboard
+
+    container = Mock(wraps=st.container)
+    monkeypatch.setattr(st, "container", container)
+
+    upload_dataset(at)
+    click_button(at, "Run analysis")
+
+    container.assert_any_call(key="sales_kpis")
+
+    assert [metric.value for metric in at.metric] == [
+        "26.00",
+        "2",
+        "4",
+        "13.00",
+    ]
+
+    container.reset_mock()
+
+    at.sidebar.selectbox(
+        key="theme_mode"
+    ).select("dark").run()
+
+    assert not at.exception
+    container.assert_any_call(key="sales_kpis")
+    assert [metric.value for metric in at.metric] == [
+        "26.00",
+        "2",
+        "4",
+        "13.00",
+    ]
+
+    client.analyze_dataset.assert_called_once()
