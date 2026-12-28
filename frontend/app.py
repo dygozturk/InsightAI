@@ -16,7 +16,9 @@ from frontend.components import (
     render_monthly_revenue,
     render_daily_revenue,
     render_monthly_orders,
-    render_rankings,
+    render_top_revenue_products,
+    render_top_selling_products,
+    render_top_revenue_customers,
     render_data_quality,
 )
 
@@ -28,8 +30,16 @@ from frontend.i18n import (
     translate,
 )
 
+from frontend.navigation import (
+    ASSISTANT_PAGE,
+    DEFAULT_PAGE,
+    NAVIGATION_SECTIONS,
+    normalize_page,
+)
+
 from frontend.theme import (
     DEFAULT_THEME,
+    DashboardTheme,
     get_theme,
 )
 
@@ -53,6 +63,7 @@ def initialize_session_state() -> None:
     defaults = {
         "language": DEFAULT_LANGUAGE,
         "theme_mode": DEFAULT_THEME,
+        "active_page": DEFAULT_PAGE,
         "api_status": None,
         "analysis_selection": None,
         "analysis_report": None,
@@ -64,6 +75,10 @@ def initialize_session_state() -> None:
 
     for key, value in defaults.items():
         st.session_state.setdefault(key, value)
+
+    st.session_state["active_page"] = normalize_page(
+        st.session_state["active_page"]
+    )
 
 
 def reset_analysis(
@@ -86,7 +101,115 @@ def reset_query(
     st.session_state["query_error"] = None
 
 
-def render_query_tab(
+def activate_page(page_id: str) -> None:
+    """Change the active destination without clearing analysis state."""
+
+    st.session_state["active_page"] = normalize_page(page_id)
+
+
+def render_navigation(language: str) -> None:
+    """Render available destinations and disabled future features."""
+
+    t = partial(translate, language=language)
+    active_page = st.session_state["active_page"]
+
+    with st.container(key="dashboard_navigation"):
+        for section in NAVIGATION_SECTIONS:
+            section_id = section.label_key.rsplit(".", 1)[-1]
+
+            with st.container(key=f"navigation_group_{section_id}"):
+                with st.container(key=f"navigation_heading_{section_id}"):
+                    st.markdown(t(section.label_key))
+
+                for page in section.pages:
+                    st.button(
+                        t(page.label_key),
+                        key=f"nav_{page.page_id}",
+                        icon=page.icon,
+                        type=(
+                            "primary"
+                            if page.page_id == active_page
+                            else "secondary"
+                        ),
+                        width="stretch",
+                        disabled=not page.available,
+                        help=None if page.available else t("nav.coming_soon"),
+                        on_click=activate_page,
+                        args=(page.page_id,),
+                    )
+
+    with st.container(key="navigation_assistant"):
+        st.button(
+            t(ASSISTANT_PAGE.label_key),
+            key=f"nav_{ASSISTANT_PAGE.page_id}",
+            icon=ASSISTANT_PAGE.icon,
+            width="stretch",
+            disabled=not ASSISTANT_PAGE.available,
+            help=t("nav.coming_soon"),
+        )
+
+
+def render_analytics_view(
+    page_id: str,
+    sales_metrics: dict,
+    language: str,
+    theme: DashboardTheme,
+) -> None:
+    """Render only the charts belonging to the selected analysis page."""
+
+    if page_id in ("overview", "sales"):
+        with st.container(key="sales_kpis"):
+            render_sales_kpis(sales_metrics, language=language)
+
+        render_monthly_revenue(
+            sales_metrics, language=language, theme=theme,
+        )
+
+        left, right = st.columns(2)
+
+        if page_id == "overview":
+            with left:
+                render_monthly_orders(
+                    sales_metrics, language=language, theme=theme,
+                )
+
+            with right:
+                render_top_revenue_products(
+                    sales_metrics, language=language, theme=theme,
+                )
+
+        else:
+            with left:
+                render_daily_revenue(
+                    sales_metrics, language=language, theme=theme,
+                )
+
+            with right:
+                render_monthly_orders(
+                    sales_metrics, language=language, theme=theme,
+                )
+
+    elif page_id == "products":
+        left, right = st.columns(2)
+
+        with left:
+            render_top_revenue_products(
+                sales_metrics, language=language, theme=theme,
+            )
+
+        with right:
+            render_top_selling_products(
+                sales_metrics, language=language, theme=theme,
+            )
+
+    else:
+        # The normalized remaining analytics destination is customers.
+        render_top_revenue_customers(
+            sales_metrics, language=language, theme=theme,
+        )
+
+
+def render_query_page(
     client: InsightAPIClient,
     filename: str,
     content: bytes,
@@ -154,6 +277,7 @@ def main() -> None:
     initialize_session_state()
 
     language = st.session_state["language"]
+    active_page = st.session_state["active_page"]
 
     theme = get_theme(
         st.session_state["theme_mode"]
@@ -165,98 +289,104 @@ def main() -> None:
 
     client = InsightAPIClient()
 
-    with st.sidebar:
-        st.title("InsightAI")
-        st.caption(t("app.tagline"))
+    with st.sidebar, st.container(key="sidebar_shell"):
+        with st.container(key="sidebar_brand"):
+            st.title("InsightAI")
+            st.markdown(t("app.tagline"))
 
-        st.selectbox(
-            t("sidebar.language"),
-            options=list(LANGUAGE_LABELS),
-            format_func=LANGUAGE_LABELS.__getitem__,
-            key="language",
-        )
-
-        st.selectbox(
-            t("sidebar.theme"),
-            options=["light", "dark"],
-            format_func=lambda mode: t(f"theme.{mode}"),
-            key="theme_mode",
-        )
-
-        st.divider()
-
-        st.subheader(t("sidebar.backend_status"))
-
-        if st.button(
-            t("sidebar.check_api_status"),
-            key="check_api_status",
-        ):
-            try:
-                health = client.get_health()
-
-                if health.get("status") == "healthy":
-                    st.session_state["api_status"] = (
-                        "healthy",
-                        "status.api_connected",
-                    )
-
-                else:
-                    st.session_state["api_status"] = (
-                        "warning",
-                        "status.api_unexpected",
-                    )
-
-            except APIClientError as exc:
-                st.session_state["api_status"] = (
-                    "error",
-                    (exc.code, exc.detail),
+        with st.container(key="sidebar_dataset"):
+            with st.expander(t("sidebar.dataset_panel"), expanded=False):
+                uploaded_file = st.file_uploader(
+                    t("sidebar.upload_dataset"),
+                    type=["csv", "xlsx"],
+                    key="dataset_upload",
                 )
 
-        api_status = st.session_state["api_status"]
-
-        if api_status is not None:
-            status, message = api_status
-
-            if status == "healthy":
-                st.success(t(message))
-
-            elif status == "warning":
-                st.warning(t(message))
-
-            else:
-                st.error(
-                    translate_api_error(
-                        *message,
-                        language=language,
-                    )
+                engine = st.selectbox(
+                    t("sidebar.analytics_engine"),
+                    options=list(ENGINE_LABELS),
+                    format_func=ENGINE_LABELS.__getitem__,
+                    key="analytics_engine",
                 )
 
-        st.divider()
+                analyze_clicked = st.button(
+                    t("sidebar.run_analysis"),
+                    type="primary",
+                    disabled=uploaded_file is None,
+                    key="run_analysis",
+                )
 
-        st.subheader(t("sidebar.data_source"))
+        render_navigation(language)
 
-        uploaded_file = st.file_uploader(
-            t("sidebar.upload_dataset"),
-            type=["csv", "xlsx"],
-            key="dataset_upload",
-        )
+        with st.container(key="sidebar_preferences"):
+            with st.expander(t("sidebar.preferences_panel"), expanded=False):
+                st.selectbox(
+                    t("sidebar.language"),
+                    options=list(LANGUAGE_LABELS),
+                    format_func=LANGUAGE_LABELS.__getitem__,
+                    key="language",
+                )
 
-        engine = st.selectbox(
-            t("sidebar.analytics_engine"),
-            options=list(ENGINE_LABELS),
-            format_func=ENGINE_LABELS.__getitem__,
-            key="analytics_engine",
-        )
+                st.selectbox(
+                    t("sidebar.theme"),
+                    options=["light", "dark"],
+                    format_func=lambda mode: t(f"theme.{mode}"),
+                    key="theme_mode",
+                )
 
-        analyze_clicked = st.button(
-            t("sidebar.run_analysis"),
-            type="primary",
-            disabled=uploaded_file is None,
-            key="run_analysis",
-        )
+                st.divider()
 
-    st.title(t("dashboard.title"))
-    st.caption(t("dashboard.caption"))
+                st.subheader(t("sidebar.backend_status"))
+
+                if st.button(
+                    t("sidebar.check_api_status"),
+                    key="check_api_status",
+                ):
+                    try:
+                        health = client.get_health()
+
+                        if health.get("status") == "healthy":
+                            st.session_state["api_status"] = (
+                                "healthy",
+                                "status.api_connected",
+                            )
+
+                        else:
+                            st.session_state["api_status"] = (
+                                "warning",
+                                "status.api_unexpected",
+                            )
+
+                    except APIClientError as exc:
+                        st.session_state["api_status"] = (
+                            "error",
+                            (exc.code, exc.detail),
+                        )
+
+                api_status = st.session_state["api_status"]
+
+                if api_status is not None:
+                    status, message = api_status
+
+                    if status == "healthy":
+                        st.success(t(message))
+
+                    elif status == "warning":
+                        st.warning(t(message))
+
+                    else:
+                        st.error(
+                            translate_api_error(
+                                *message,
+                                language=language,
+                            )
+                        )
+
+    with st.container(key="page_heading"):
+        st.title(t(f"nav.{active_page}"))
+
+        if active_page == "overview":
+            st.markdown(t("dashboard.caption"))
 
     if uploaded_file is None:
         reset_analysis()
@@ -306,95 +436,67 @@ def main() -> None:
     report = st.session_state["analysis_report"]
     error = st.session_state["analysis_error"]
 
-    sales_tab, quality_tab, query_tab = st.tabs(
-        [
-            t("tab.sales"),
-            t("tab.quality"),
-            t("tab.query"),
-        ]
-    )
-
-    with sales_tab:
-
-        if error is not None:
-            st.error(
-                translate_api_error(
-                    *error,
-                    language=language,
-                )
-            )
-
-        elif report is not None:
-            st.success(t("analysis.completed"))
-
-            st.caption(
-                t(
-                    "analysis.engine",
-                    engine=ENGINE_LABELS[engine],
-                )
-            )
-
-            sales_metrics = report.get("sales_metrics")
-
-            if isinstance(sales_metrics, dict):
-                with st.container(key="sales_kpis"):
-                    render_sales_kpis(
-                        sales_metrics,
-                        language=language,
-                    )
-
-                render_monthly_revenue(
-                    sales_metrics,
-                    language=language,
-                    theme=theme,
-                )
-
-                render_daily_revenue(
-                    sales_metrics,
-                    language=language,
-                    theme=theme,
-                )
-
-                render_monthly_orders(
-                    sales_metrics,
-                    language=language,
-                    theme=theme,
-                )
-
-                render_rankings(
-                    sales_metrics,
-                    language=language,
-                    theme=theme,
-                )
-
-            else:
-                st.warning(t("analysis.sales_unavailable"))
-
-        else:
-            st.info(t("analysis.start_prompt"))
-
-    with quality_tab:
-
-        if report is not None:
-            render_data_quality(
-                report,
-                language=language,
-                theme=theme,
-            )
-
-            with st.expander(t("dataset.metadata")):
-                st.json(report.get("metadata", {}))
-
-        else:
-            st.info(t("analysis.quality_prompt"))
-
-    with query_tab:
-        render_query_tab(
+    if active_page == "query":
+        render_query_page(
             client,
             uploaded_file.name,
             content,
             language=language,
         )
+
+        return
+
+    if error is not None:
+        st.error(
+            translate_api_error(
+                *error,
+                language=language,
+            )
+        )
+
+        return
+
+    if report is None:
+        prompt = (
+            "analysis.quality_prompt"
+            if active_page == "quality"
+            else "analysis.start_prompt"
+        )
+        st.info(t(prompt))
+
+        return
+
+    st.caption(
+        t("analysis.completed")
+        + " · "
+        + t("analysis.engine", engine=ENGINE_LABELS[engine])
+    )
+
+    if active_page == "quality":
+        render_data_quality(
+            report,
+            language=language,
+            theme=theme,
+        )
+
+        with st.expander(t("dataset.metadata")):
+            st.json(report.get("metadata", {}))
+
+        return
+
+    sales_metrics = report.get("sales_metrics")
+
+    if not isinstance(sales_metrics, dict):
+        st.warning(t("analysis.sales_unavailable"))
+
+        return
+
+    render_analytics_view(
+        active_page,
+        sales_metrics,
+        language=language,
+        theme=theme,
+    )
 
 
 if __name__ == "__main__":

@@ -44,6 +44,32 @@ DEFAULT_QUERY_LIMIT = 100
 MAX_QUERY_LIMIT = 1000
 MAX_FILTER_LENGTH = 200
 
+QUERY_PREFERENCES_KEY = "query_preferences"
+
+QUERY_WIDGET_DEFAULTS = {
+    "query_metric": "total_revenue",
+    "query_group_by": "none",
+    "query_country": "",
+    "query_stock_code": "",
+    "query_sort_direction": "desc",
+    "query_limit": DEFAULT_QUERY_LIMIT,
+}
+
+
+def restore_query_preferences() -> None:
+    """Restore saved values before creating query input widgets."""
+
+    preferences = st.session_state.setdefault(
+        QUERY_PREFERENCES_KEY,
+        QUERY_WIDGET_DEFAULTS.copy(),
+    )
+
+    for key, default in QUERY_WIDGET_DEFAULTS.items():
+        st.session_state.setdefault(
+            key,
+            preferences.get(key, default),
+        )
+
 
 def _translate_labels(
     labels: dict[str, str],
@@ -90,7 +116,9 @@ def build_query_plan(
 def render_query_builder(
     language: str = DEFAULT_LANGUAGE,
 ) -> dict | None:
-    """Render the query form and return a submitted plan."""
+    """Render persistent query inputs and return a plan on execution."""
+
+    restore_query_preferences()
 
     t = partial(translate, language=language)
 
@@ -113,7 +141,10 @@ def render_query_builder(
 
     st.caption(t("query.description"))
 
-    with st.form("query_builder_form"):
+    with st.container(
+        border=True,
+        key="query_builder_panel",
+    ):
 
         metric = st.selectbox(
             t("query.metric"),
@@ -160,15 +191,26 @@ def render_query_builder(
             t("query.result_limit"),
             min_value=1,
             max_value=MAX_QUERY_LIMIT,
-            value=DEFAULT_QUERY_LIMIT,
             step=1,
             key="query_limit",
         )
 
-        submitted = st.form_submit_button(
+        submitted = st.button(
             t("query.run"),
             type="primary",
+            key="run_query",
         )
+
+    # Keep a separate snapshot that is not tied to widget lifetime.
+    # Retain raw draft filters; normalize them only when executing.
+    st.session_state[QUERY_PREFERENCES_KEY] = {
+        "query_metric": metric,
+        "query_group_by": group_by,
+        "query_country": country,
+        "query_stock_code": stock_code,
+        "query_sort_direction": sort_direction,
+        "query_limit": int(limit),
+    }
 
     if not submitted:
         return None

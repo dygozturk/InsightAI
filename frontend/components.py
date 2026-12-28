@@ -268,13 +268,13 @@ def _render_ranking_chart(
     )
 
 
-def render_rankings(
+def render_top_revenue_products(
     sales_metrics: dict,
     language: str = DEFAULT_LANGUAGE,
     *,
     theme: DashboardTheme = LIGHT_THEME,
 ) -> None:
-    """Render product and customer ranking charts."""
+    """Render revenue-ranked products."""
 
     _render_ranking_chart(
         "chart.top_revenue_products",
@@ -287,6 +287,15 @@ def render_rankings(
         language=language,
     )
 
+
+def render_top_selling_products(
+    sales_metrics: dict,
+    language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
+) -> None:
+    """Render quantity-ranked products."""
+
     _render_ranking_chart(
         "chart.top_selling_products",
         build_top_selling_products_chart(
@@ -298,6 +307,15 @@ def render_rankings(
         language=language,
     )
 
+
+def render_top_revenue_customers(
+    sales_metrics: dict,
+    language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
+) -> None:
+    """Render revenue-ranked customers."""
+
     _render_ranking_chart(
         "chart.top_revenue_customers",
         build_top_revenue_customers_chart(
@@ -308,6 +326,26 @@ def render_rankings(
         "top_revenue_customers_chart",
         language=language,
     )
+
+
+def render_rankings(
+    sales_metrics: dict,
+    language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
+) -> None:
+    """Render all product and customer ranking charts."""
+
+    render_top_revenue_products(
+        sales_metrics, language=language, theme=theme,
+    )
+    render_top_selling_products(
+        sales_metrics, language=language, theme=theme,
+    )
+    render_top_revenue_customers(
+        sales_metrics, language=language, theme=theme,
+    )
+
 
 def render_data_quality(
     report: dict,

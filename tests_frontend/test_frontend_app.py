@@ -10,6 +10,8 @@ from streamlit.testing.v1 import AppTest
 from frontend import app as app_module
 from frontend import api_client as api_module
 from frontend.api_client import APIClientError
+from frontend.i18n import translate
+from frontend.navigation import ALL_PAGES, NAVIGATION_SECTIONS
 from frontend.theme import DARK_THEME, LIGHT_THEME
 
 
@@ -80,6 +82,15 @@ def click_button(at, label):
     assert not at.exception
 
 
+def navigate_page(at, page_id):
+    """Navigate through the real sidebar rather than modifying state."""
+
+    at.sidebar.button(key=f"nav_{page_id}").click().run()
+
+    assert not at.exception
+    assert at.session_state["active_page"] == page_id
+
+
 def test_initial_dashboard(dashboard):
     at, client = dashboard
 
@@ -89,7 +100,7 @@ def test_initial_dashboard(dashboard):
     assert at.sidebar.selectbox(key="analytics_engine").value == "pandas"
     assert at.sidebar.selectbox(key="language").value == "en"
 
-    assert "Sales Overview" in [
+    assert "Overview" in [
         title.value for title in at.title
     ]
 
@@ -371,34 +382,40 @@ def test_analysis_renders_all_charts(dashboard):
     upload_dataset(at)
     click_button(at, "Run analysis")
 
-    assert len(at.metric) == 4
-    assert_chart_theme(at, LIGHT_THEME, 6)
+    pages = {
+        "overview": (
+            "Overview",
+            4,
+            {"Monthly Revenue", "Monthly Orders", "Top Revenue Products"},
+        ),
+        "sales": (
+            "Sales Analysis",
+            4,
+            {"Monthly Revenue", "Daily Revenue", "Monthly Orders"},
+        ),
+        "products": (
+            "Product Analysis",
+            0,
+            {"Top Revenue Products", "Top Selling Products"},
+        ),
+        "customers": (
+            "Customer Analysis",
+            0,
+            {"Top Revenue Customers"},
+        ),
+    }
 
-    expected_titles = [
-        "Monthly Revenue",
-        "Daily Revenue",
-        "Monthly Orders",
-        "Top Revenue Products",
-        "Top Selling Products",
-        "Top Revenue Customers",
-    ]
+    all_chart_titles = set().union(
+        *(titles for _, _, titles in pages.values())
+    )
 
-    actual_titles = [
-        subheader.value
-        for subheader in at.subheader
-    ]
-
-    for title in expected_titles:
-        assert title in actual_titles
-
-    # Charts must survive unrelated interactions.
+    # Charts survive unrelated actions while staying on the same page.
     click_button(at, "Check API status")
-
-    assert_chart_theme(at, LIGHT_THEME, 6)
+    assert_chart_theme(at, LIGHT_THEME, 3)
 
     for mode, theme in (
-        ("dark", DARK_THEME),
         ("light", LIGHT_THEME),
+        ("dark", DARK_THEME),
     ):
         at.sidebar.selectbox(
             key="theme_mode"
@@ -406,8 +423,28 @@ def test_analysis_renders_all_charts(dashboard):
 
         assert not at.exception
         assert at.session_state["theme_mode"] == mode
-        assert len(at.metric) == 4
-        assert_chart_theme(at, theme, 6)
+
+        for page_id, (title, metric_count, expected) in pages.items():
+            navigate_page(at, page_id)
+
+            assert title in [item.value for item in at.title]
+            assert len(at.metric) == metric_count
+            assert_chart_theme(at, theme, len(expected))
+            assert {
+                item.value for item in at.subheader
+                if item.value in all_chart_titles
+            } == expected
+
+            # No analysis or query execution on navigation.
+            client.analyze_dataset.assert_called_once()
+            client.query_dataset.assert_not_called()
+
+    navigate_page(at, "overview")
+    at.sidebar.selectbox(key="theme_mode").select("light").run()
+
+    assert not at.exception
+    assert len(at.metric) == 4
+    assert_chart_theme(at, LIGHT_THEME, 3)
 
     client.analyze_dataset.assert_called_once()
 
@@ -445,22 +482,24 @@ def test_analysis_renders_data_quality(dashboard):
     )
 
     upload_dataset(at)
+    navigate_page(at, "quality")
+
+    assert "Run analysis to view data quality metrics." in [
+        item.value for item in at.info
+    ]
+
     click_button(at, "Run analysis")
 
     assert not at.exception
-
-    assert [tab.label for tab in at.tabs] == [
-        "Sales Analytics",
-        "Data Quality",
-        "Query Builder",
-    ]
+    assert "Data Quality" in [item.value for item in at.title]
+    assert not at.tabs
 
     metrics = {
         metric.label: metric.value
         for metric in at.metric
     }
 
-    assert len(metrics) == 16
+    assert len(metrics) == 12
 
     assert metrics["Total Rows"] == "6"
     assert metrics["Analyzed Columns"] == "10"
@@ -483,7 +522,7 @@ def test_analysis_renders_data_quality(dashboard):
     click_button(at, "Check API status")
 
     assert not at.exception
-    assert len(at.metric) == 16
+    assert len(at.metric) == 12
     assert_chart_theme(at, LIGHT_THEME, 1)
 
     for mode, theme in (
@@ -496,7 +535,7 @@ def test_analysis_renders_data_quality(dashboard):
 
         assert not at.exception
         assert at.session_state["theme_mode"] == mode
-        assert len(at.metric) == 16
+        assert len(at.metric) == 12
         assert_chart_theme(at, theme, 1)
 
     client.analyze_dataset.assert_called_once()
@@ -543,6 +582,9 @@ def make_query_response():
 
 def submit_dashboard_query(at):
     """Submit a structured query through the dashboard."""
+
+    if at.session_state["active_page"] != "query":
+        navigate_page(at, "query")
 
     at.selectbox(
         key="query_metric"
@@ -1023,11 +1065,14 @@ def test_theme_change_preserves_analysis_query_and_api_status(
         for key in keys
     }
 
+    expected_rows = at.dataframe[0].value.to_dict("records")
+
+    navigate_page(at, "overview")
+
     expected_metrics = [
         (metric.label, metric.value)
         for metric in at.metric
     ]
-    expected_rows = at.dataframe[0].value.to_dict("records")
 
     assert len(expected_metrics) == 4
     assert expected_rows == [
@@ -1050,10 +1095,20 @@ def test_theme_change_preserves_analysis_query_and_api_status(
             for metric in at.metric
         ] == expected_metrics
 
+        assert not at.dataframe
+
+        navigate_page(at, "query")
+
         assert (
             at.dataframe[0].value.to_dict("records")
             == expected_rows
         )
+        assert len(at.metric) == 0
+
+        for key, value in expected_state.items():
+            assert at.session_state[key] == value
+
+        navigate_page(at, "overview")
 
     client.get_health.assert_called_once()
     client.analyze_dataset.assert_called_once()
@@ -1102,15 +1157,16 @@ def test_theme_change_preserves_api_errors(dashboard):
     for key, value in expected_state.items():
         assert at.session_state[key] == value
 
-    expected_messages = sorted(
-        error.value for error in at.error
-    )
-
-    assert expected_messages == sorted([
+    query_messages = [
+        "Unable to connect to the InsightAI API.",
+        "Unable to connect to the InsightAI API.",
+    ]
+    analysis_messages = sorted([
         "Unable to connect to the InsightAI API.",
         "Invalid or unreadable dataset.",
-        "Unable to connect to the InsightAI API.",
     ])
+
+    assert sorted(error.value for error in at.error) == query_messages
 
     for mode in ("dark", "light"):
         at.sidebar.selectbox(
@@ -1128,7 +1184,21 @@ def test_theme_change_preserves_api_errors(dashboard):
 
         assert sorted(
             error.value for error in at.error
-        ) == expected_messages
+        ) == query_messages
+
+        navigate_page(at, "overview")
+
+        assert sorted(
+            error.value for error in at.error
+        ) == analysis_messages
+
+        navigate_page(at, "quality")
+
+        assert sorted(
+            error.value for error in at.error
+        ) == analysis_messages
+
+        navigate_page(at, "query")
 
     client.get_health.assert_called_once()
     client.analyze_dataset.assert_called_once()
@@ -1210,3 +1280,221 @@ def test_sales_kpis_use_dedicated_style_container(
     ]
 
     client.analyze_dataset.assert_called_once()
+
+
+def test_active_page_state_is_independent_of_dashboard_preferences(
+    dashboard,
+):
+    at, client = dashboard
+
+    assert at.session_state["active_page"] == "overview"
+
+    navigate_page(at, "products")
+
+    assert "Product Analysis" in [item.value for item in at.title]
+
+    at.sidebar.selectbox(key="language").select("tr").run()
+    at.sidebar.selectbox(key="theme_mode").select("dark").run()
+
+    assert not at.exception
+    assert at.session_state["active_page"] == "products"
+    assert at.session_state["language"] == "tr"
+    assert at.session_state["theme_mode"] == "dark"
+    assert "Ürün Analizi" in [item.value for item in at.title]
+
+    at.session_state["active_page"] = "forecast"
+    at.run()
+
+    assert not at.exception
+    assert at.session_state["active_page"] == "overview"
+    assert at.session_state["language"] == "tr"
+    assert at.session_state["theme_mode"] == "dark"
+
+    client.get_health.assert_not_called()
+    client.analyze_dataset.assert_not_called()
+    client.query_dataset.assert_not_called()
+
+
+def test_navigation_menu_has_all_destinations(dashboard):
+    at, client = dashboard
+
+    assert not at.tabs
+
+    sidebar_texts = {item.value for item in at.sidebar.markdown}
+
+    assert translate("app.tagline", "en") in sidebar_texts
+    assert {
+        translate(section.label_key, "en")
+        for section in NAVIGATION_SECTIONS
+    }.issubset(sidebar_texts)
+
+    for page in ALL_PAGES:
+        button = at.sidebar.button(key=f"nav_{page.page_id}")
+        assert button.proto.disabled is (not page.available)
+        assert button.label == translate(page.label_key, "en")
+        assert button.proto.help == ("" if page.available else "Coming soon")
+
+    assert at.sidebar.button(key="nav_overview").proto.type == "primary"
+
+    assert at.sidebar.file_uploader[0].key == "dataset_upload"
+    assert at.sidebar.button(key="run_analysis").proto.disabled
+    assert at.sidebar.selectbox(key="analytics_engine").value == "pandas"
+    assert at.sidebar.selectbox(key="language").value == "en"
+    assert at.sidebar.selectbox(key="theme_mode").value == "light"
+    assert at.sidebar.button(key="check_api_status").label == "Check API status"
+
+    navigate_page(at, "sales")
+
+    assert at.sidebar.button(key="nav_overview").proto.type == "secondary"
+    assert at.sidebar.button(key="nav_sales").proto.type == "primary"
+
+    for language, label in (
+        ("tr", "Satış Analizi"),
+        ("de", "Verkaufsanalyse"),
+        ("fr", "Analyse des ventes"),
+        ("it", "Analisi delle vendite"),
+        ("en", "Sales Analysis"),
+    ):
+        at.sidebar.selectbox(key="language").select(language).run()
+
+        assert not at.exception
+        assert at.session_state["active_page"] == "sales"
+        assert at.sidebar.button(key="nav_sales").label == label
+        assert label in [item.value for item in at.title]
+
+    client.get_health.assert_not_called()
+    client.analyze_dataset.assert_not_called()
+    client.query_dataset.assert_not_called()
+
+
+
+def test_query_draft_survives_hidden_widgets_without_execution(
+    dashboard,
+):
+    at, client = dashboard
+
+    response = make_query_response()
+    response["query_plan"] = {
+        "metric": "total_units_sold",
+        "group_by": "stock_code",
+        "filters": {
+            "country": "France",
+            "stock_code": "00123",
+        },
+        "sort_direction": "asc",
+        "limit": 37,
+    }
+    response["rows"] = [
+        {"stock_code": "00123", "total_units_sold": 3},
+    ]
+    client.query_dataset.return_value = response
+
+    upload_dataset(at)
+    navigate_page(at, "query")
+
+    assert at.number_input(key="query_limit").value == 100
+
+    at.selectbox(key="query_metric").select("total_units_sold").run()
+    at.selectbox(key="query_group_by").select("stock_code").run()
+    at.text_input(key="query_country").set_value(" France ").run()
+    at.text_input(key="query_stock_code").set_value("00123").run()
+    at.selectbox(key="query_sort_direction").select("asc").run()
+    at.number_input(key="query_limit").set_value(37).run()
+
+    expected = {
+        "query_metric": "total_units_sold",
+        "query_group_by": "stock_code",
+        "query_country": " France ",
+        "query_stock_code": "00123",
+        "query_sort_direction": "asc",
+        "query_limit": 37,
+    }
+
+    assert not at.exception
+    assert at.session_state["query_preferences"] == expected
+    assert at.session_state["query_result"] is None
+    client.query_dataset.assert_not_called()
+
+    at.sidebar.selectbox(key="language").select("tr").run()
+    at.sidebar.selectbox(key="theme_mode").select("dark").run()
+    at.sidebar.selectbox(key="language").select("en").run()
+
+    assert not at.exception
+    assert at.session_state["query_preferences"] == expected
+
+    # Leaving the page hides its controls but preserves the draft.
+    navigate_page(at, "overview")
+
+    assert not any(
+        widget.key == "query_metric" for widget in at.selectbox
+    )
+    assert at.session_state["query_preferences"] == expected
+    assert at.session_state["query_result"] is None
+
+    navigate_page(at, "query")
+
+    assert at.text_input(key="query_stock_code").value == "00123"
+    assert at.number_input(key="query_limit").value == 37
+    assert at.session_state["query_preferences"] == expected
+    client.query_dataset.assert_not_called()
+
+    # Removing the dataset hides the query controls and clears results.
+    # Their independent preferences must survive widget cleanup.
+    at.file_uploader[0].clear().run()
+
+    assert not at.exception
+    assert not any(
+        widget.key == "query_metric" for widget in at.selectbox
+    )
+    assert at.session_state["query_preferences"] == expected
+    assert at.session_state["query_result"] is None
+
+    upload_dataset(at)
+
+    assert at.selectbox(key="query_metric").value == "total_units_sold"
+    assert at.selectbox(key="query_group_by").value == "stock_code"
+    assert at.text_input(key="query_country").value == " France "
+    assert at.text_input(key="query_stock_code").value == "00123"
+    assert at.selectbox(key="query_sort_direction").value == "asc"
+    assert at.number_input(key="query_limit").value == 37
+    assert at.session_state["query_preferences"] == expected
+
+    client.query_dataset.assert_not_called()
+    client.analyze_dataset.assert_not_called()
+
+    at.button(key="run_query").click().run()
+
+    assert not at.exception
+    assert at.session_state["query_result"] == response
+    assert at.session_state["query_preferences"] == expected
+
+    client.query_dataset.assert_called_once_with(
+        "sales.csv",
+        FILE_CONTENT,
+        response["query_plan"],
+    )
+
+
+def test_query_draft_edit_preserves_last_executed_result(
+    dashboard,
+):
+    at, client = dashboard
+
+    response = make_query_response()
+    client.query_dataset.return_value = response
+
+    upload_dataset(at)
+    submit_dashboard_query(at)
+
+    assert not at.exception
+    assert at.session_state["query_result"] == response
+
+    at.text_input(key="query_country").set_value("France").run()
+
+    assert not at.exception
+    assert at.session_state["query_preferences"]["query_country"] == "France"
+    assert at.session_state["query_result"] == response
+    assert at.session_state["query_error"] is None
+
+    client.query_dataset.assert_called_once()
+    client.analyze_dataset.assert_not_called()

@@ -10,6 +10,7 @@ from frontend import query_builder
 @pytest.fixture
 def ui(monkeypatch):
     mock_ui = MagicMock()
+    mock_ui.session_state = {}
 
     monkeypatch.setattr(
         query_builder,
@@ -117,18 +118,32 @@ def test_render_query_builder(ui, submitted):
     ]
 
     ui.number_input.return_value = 10
-    ui.form_submit_button.return_value = submitted
+    ui.button.return_value = submitted
 
     result = query_builder.render_query_builder()
 
-    ui.form.assert_called_once_with(
-        "query_builder_form"
+    ui.container.assert_called_once_with(
+        border=True,
+        key="query_builder_panel",
     )
 
-    ui.form_submit_button.assert_called_once_with(
+    ui.button.assert_called_once_with(
         "Run query",
         type="primary",
+        key="run_query",
     )
+
+    ui.form.assert_not_called()
+    ui.form_submit_button.assert_not_called()
+
+    assert ui.session_state["query_preferences"] == {
+        "query_metric": "total_units_sold",
+        "query_group_by": "stock_code",
+        "query_country": "Turkey",
+        "query_stock_code": "85050",
+        "query_sort_direction": "asc",
+        "query_limit": 10,
+    }
 
     assert ui.selectbox.call_count == 3
     assert ui.text_input.call_count == 2
@@ -140,6 +155,9 @@ def test_render_query_builder(ui, submitted):
     assert ui.number_input.call_args.kwargs[
         "max_value"
     ] == 1000
+
+    # Initial value comes from persistent state, not a competing default.
+    assert "value" not in ui.number_input.call_args.kwargs
 
     if submitted:
         assert result == {
@@ -155,6 +173,66 @@ def test_render_query_builder(ui, submitted):
 
     else:
         assert result is None
+
+
+def test_restore_query_preferences_initializes_defaults(ui):
+    query_builder.restore_query_preferences()
+
+    expected = {
+        "query_metric": "total_revenue",
+        "query_group_by": "none",
+        "query_country": "",
+        "query_stock_code": "",
+        "query_sort_direction": "desc",
+        "query_limit": 100,
+    }
+
+    assert ui.session_state["query_preferences"] == expected
+
+    for key, value in expected.items():
+        assert ui.session_state[key] == value
+
+    assert (
+        ui.session_state["query_preferences"]
+        is not query_builder.QUERY_WIDGET_DEFAULTS
+    )
+
+
+def test_restore_query_preferences_preserves_saved_draft(ui):
+    stored = {
+        "query_metric": "row_count",
+        "query_group_by": "country",
+        "query_country": " France ",
+        "query_stock_code": "00123",
+        "query_sort_direction": "asc",
+        "query_limit": 37,
+    }
+
+    ui.session_state["query_preferences"] = stored.copy()
+
+    query_builder.restore_query_preferences()
+
+    for key, value in stored.items():
+        assert ui.session_state[key] == value
+
+
+def test_restore_query_preferences_respects_live_widget_values(ui):
+    ui.session_state["query_preferences"] = {
+        "query_country": "France",
+        "query_limit": 25,
+    }
+
+    # A widget may already have an updated value on a rerun.
+    ui.session_state["query_country"] = "Turkey"
+
+    query_builder.restore_query_preferences()
+
+    assert ui.session_state["query_country"] == "Turkey"
+    assert ui.session_state["query_limit"] == 25
+    assert ui.session_state["query_metric"] == "total_revenue"
+    assert ui.session_state["query_group_by"] == "none"
+    assert ui.session_state["query_stock_code"] == ""
+    assert ui.session_state["query_sort_direction"] == "desc"
 
 
 @pytest.mark.parametrize(

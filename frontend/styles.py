@@ -18,6 +18,8 @@ def build_dashboard_styles(theme: DashboardTheme) -> str:
     --insight-header: {theme.header};
     --insight-nav-background: {theme.navigation.background};
     --insight-nav-text: {theme.navigation.foreground};
+    --insight-assistant-background: {theme.assistant.background};
+    --insight-assistant-text: {theme.assistant.foreground};
     --insight-primary-background: {theme.kpi_colors[0].background};
     --insight-primary-text: {theme.kpi_colors[0].foreground};
     --insight-kpi-1-background: {theme.kpi_colors[0].background};
@@ -62,6 +64,7 @@ def build_dashboard_styles(theme: DashboardTheme) -> str:
 
 [data-testid="stMainBlockContainer"] {{
     max-width: 1600px;
+    padding-top: 3.5rem;
     padding-inline: clamp(1rem, 2.5vw, 2.75rem);
     padding-bottom: 2.5rem;
 }}
@@ -178,6 +181,11 @@ def build_dashboard_styles(theme: DashboardTheme) -> str:
     white-space: normal;
     overflow-wrap: anywhere;
     text-overflow: clip;
+}}
+
+[data-testid="stApp"] .st-key-sales_kpis [data-testid="stMetricValue"],
+[data-testid="stApp"] .st-key-sales_kpis [data-testid="stMetricValue"] * {{
+    color: var(--insight-card-text, var(--insight-text)) !important;
 }}
 
 /* Native widget surfaces */
@@ -315,29 +323,228 @@ def build_dashboard_styles(theme: DashboardTheme) -> str:
     color: var(--insight-primary-text);
 }}
 
-/* Existing tab navigation */
-[data-testid="stTabs"] [role="tab"] {{
-    color: var(--insight-muted);
-    font-family: var(--insight-font);
+/* The standalone query panel uses the same neutral card surface. */
+.st-key-query_builder_panel {{
+    background-color: var(--insight-surface);
+    border-color: var(--insight-border);
+    border-radius: 14px;
 }}
 
-[data-testid="stTabs"] [role="tab"][aria-selected="true"] {{
+/* Allocate space at the element level, not with collapsed text margins. */
+.st-key-page_heading,
+.st-key-page_heading > [data-testid="stVerticalBlock"] {{
+    gap: 0.7rem !important;
+}}
+
+[data-testid="stApp"] .st-key-page_heading h1 {{
+    font-size: clamp(1.65rem, 2.4vw, 2.2rem);
+    line-height: 1.25;
+    margin: 0;
+    padding: 0 0 0.35rem;
+}}
+
+.st-key-page_heading :is([data-testid="stElementContainer"],
+    .element-container):has(h1) {{
+    min-height: 3.1rem;
+    height: auto !important;
+    flex-shrink: 0;
+}}
+
+[data-testid="stApp"] .st-key-page_heading [data-testid="stMarkdownContainer"] p {{
+    color: var(--insight-muted);
+    line-height: 1.45;
+    margin: 0 !important;
+    padding: 0.1rem 0 0.2rem;
+}}
+
+/* Give the sidebar room at the top without increasing the width. */
+[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {{
+    height: 2.25rem !important;
+    min-height: 2.25rem !important;
+    margin-bottom: 0.35rem !important;
+}}
+
+[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{
+    padding-top: 0.35rem !important;
+}}
+
+.st-key-sidebar_shell,
+.st-key-sidebar_shell > [data-testid="stVerticalBlock"] {{
+    gap: 0.85rem !important;
+}}
+
+.st-key-sidebar_brand,
+.st-key-sidebar_brand > [data-testid="stVerticalBlock"] {{
+    gap: 0.55rem !important;
+}}
+
+[data-testid="stApp"] .st-key-sidebar_brand h1 {{
+    font-size: 1.45rem;
+    line-height: 1.3;
+    margin: 0;
+    padding: 0 0 0.35rem;
+}}
+
+.st-key-sidebar_brand :is([data-testid="stElementContainer"],
+    .element-container):has(h1) {{
+    min-height: 2.15rem;
+    height: auto !important;
+    flex-shrink: 0;
+}}
+
+[data-testid="stApp"] .st-key-sidebar_brand [data-testid="stMarkdownContainer"] p {{
+    color: var(--insight-muted);
+    font-size: 0.8rem;
+    margin: 0 !important;
+    line-height: 1.45;
+    padding: 0.1rem 0 0.3rem;
+}}
+
+.st-key-dashboard_navigation,
+.st-key-dashboard_navigation > [data-testid="stVerticalBlock"] {{
+    gap: 0.8rem !important;
+}}
+
+.st-key-dashboard_navigation [class*="st-key-navigation_group_"],
+.st-key-dashboard_navigation [class*="st-key-navigation_group_"] >
+    [data-testid="stVerticalBlock"] {{
+    gap: 0.35rem !important;
+}}
+
+/* Reserve a separate, in-flow row for each navigation section heading. */
+.st-key-dashboard_navigation [class*="st-key-navigation_heading_"] {{
+    box-sizing: border-box;
+    min-height: 1.65rem;
+    height: auto !important;
+    flex-shrink: 0;
+    padding: 0.2rem 0 0.3rem;
+}}
+
+.st-key-dashboard_navigation [class*="st-key-navigation_heading_"] :is(
+    [data-testid="stElementContainer"], .element-container
+) {{
+    min-height: 1.15rem;
+    height: auto !important;
+    flex-shrink: 0;
+}}
+
+[data-testid="stApp"] .st-key-dashboard_navigation
+    [class*="st-key-navigation_heading_"] [data-testid="stMarkdownContainer"] p {{
+    color: var(--insight-muted);
+    text-transform: uppercase;
+    font-size: 0.73rem;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    line-height: 1.45;
+    margin: 0 !important;
+    padding: 0 !important;
+}}
+
+/* Left-align both the button and Streamlit's inner label/icon wrapper. */
+[data-testid="stApp"] :is(
+    .st-key-dashboard_navigation, .st-key-navigation_assistant
+) button {{
+    width: 100%;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    text-align: left !important;
+    gap: 0.5rem;
+    min-height: 2.05rem;
+    height: auto;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 0.28rem 0.58rem;
+    background-color: transparent;
+    color: var(--insight-text);
+}}
+
+[data-testid="stApp"] :is(
+    .st-key-dashboard_navigation, .st-key-navigation_assistant
+) button :is(div, [data-testid="stMarkdownContainer"]) {{
+    justify-content: flex-start !important;
+    justify-items: start !important;
+    text-align: left !important;
+    min-width: 0;
+    margin-inline: 0 !important;
+}}
+
+[data-testid="stApp"] :is(
+    .st-key-dashboard_navigation, .st-key-navigation_assistant
+) button > :is(
+    [data-testid="stMarkdownContainer"],
+    div:has([data-testid="stMarkdownContainer"]),
+    span:has([data-testid="stMarkdownContainer"])
+) {{
+    flex: 1 1 auto;
+    min-width: 0;
+}}
+
+[data-testid="stApp"] :is(
+    .st-key-dashboard_navigation, .st-key-navigation_assistant
+) button :is([data-testid="stIconMaterial"], svg) {{
+    flex: 0 0 auto;
+}}
+
+[data-testid="stApp"] .st-key-dashboard_navigation button p,
+[data-testid="stApp"] .st-key-navigation_assistant button p {{
+    color: inherit !important;
+    margin: 0 !important;
+    text-align: left !important;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 0.85rem;
+    line-height: 1.35;
+}}
+
+[data-testid="stApp"] .st-key-dashboard_navigation button:not(:disabled):hover,
+[data-testid="stApp"] .st-key-dashboard_navigation :is(
+    [data-testid="stBaseButton-primary"], button[kind="primary"]
+) {{
     background-color: var(--insight-nav-background);
     color: var(--insight-nav-text);
-    border-radius: 8px 8px 0 0;
+    border-color: var(--insight-nav-background);
 }}
 
-[data-testid="stTabs"] [role="tab"][aria-selected="true"] p {{
-    color: var(--insight-nav-text);
+[data-testid="stApp"] .st-key-dashboard_navigation button:disabled {{
+    background-color: transparent;
+    color: var(--insight-muted);
+    opacity: 0.62;
+    cursor: not-allowed;
 }}
 
-[data-testid="stTabs"] [data-baseweb="tab-highlight"],
-[data-baseweb="tab-highlight"] {{
-    background-color: var(--insight-accent) !important;
+[data-testid="stApp"] .st-key-navigation_assistant button {{
+    background-color: var(--insight-assistant-background);
+    border: 1px solid var(--insight-assistant-background);
+    color: var(--insight-assistant-text);
+    border-radius: 10px;
+    opacity: 0.8;
+    cursor: not-allowed;
+}}
+
+[data-testid="stApp"] .st-key-navigation_assistant button p {{
+    color: var(--insight-assistant-text) !important;
+}}
+
+/* Data and preferences remain accessible in compact disclosure panels. */
+[data-testid="stSidebar"] :is(
+    .st-key-sidebar_dataset, .st-key-sidebar_preferences
+) [data-testid="stExpander"] details {{
+    border: 1px solid var(--insight-border);
+    border-radius: 10px;
+}}
+
+[data-testid="stSidebar"] :is(
+    .st-key-sidebar_dataset, .st-key-sidebar_preferences
+) [data-testid="stExpander"] summary {{
+    font-size: 0.86rem;
+    font-weight: 600;
+    min-height: 2.3rem;
+    padding: 0.4rem 0.65rem;
 }}
 
 [data-testid="stApp"] :is(button, input, textarea,
-    [role="combobox"], [role="tab"]):focus-visible {{
+    [role="combobox"]):focus-visible {{
     outline: 2px solid var(--insight-accent);
     outline-offset: 2px;
 }}
