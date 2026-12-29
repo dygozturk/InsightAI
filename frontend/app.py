@@ -40,6 +40,7 @@ from frontend.navigation import (
 from frontend.theme import (
     DEFAULT_THEME,
     DashboardTheme,
+    ThemeMode,
     get_theme,
 )
 
@@ -147,6 +148,149 @@ def render_navigation(language: str) -> None:
             disabled=not ASSISTANT_PAGE.available,
             help=t("nav.coming_soon"),
         )
+
+
+def set_theme_mode(mode: ThemeMode) -> None:
+    """Update appearance without changing analysis or query state."""
+
+    st.session_state["theme_mode"] = mode
+
+
+def render_api_control(
+    client: InsightAPIClient,
+    language: str,
+) -> None:
+    """Keep the API check and its latest result in a compact popover."""
+
+    t = partial(translate, language=language)
+
+    with st.popover(
+        "API",
+        icon=":material/dns:",
+        help=t("sidebar.backend_status"),
+        key="header_api",
+        width="content",
+        size="small",
+    ):
+        if st.button(
+            t("sidebar.check_api_status"),
+            key="check_api_status",
+        ):
+            try:
+                health = client.get_health()
+
+                if health.get("status") == "healthy":
+                    st.session_state["api_status"] = (
+                        "healthy",
+                        "status.api_connected",
+                    )
+
+                else:
+                    st.session_state["api_status"] = (
+                        "warning",
+                        "status.api_unexpected",
+                    )
+
+            except APIClientError as exc:
+                st.session_state["api_status"] = (
+                    "error",
+                    (exc.code, exc.detail),
+                )
+
+        api_status = st.session_state["api_status"]
+
+        if api_status is not None:
+            status, message = api_status
+
+            if status == "healthy":
+                st.success(t(message))
+
+            elif status == "warning":
+                st.warning(t(message))
+
+            else:
+                st.error(
+                    translate_api_error(
+                        *message,
+                        language=language,
+                    )
+                )
+
+
+def render_page_header(
+    page_id: str,
+    language: str,
+    theme: DashboardTheme,
+    client: InsightAPIClient,
+) -> None:
+    """Render the shared heading and compact right-aligned toolbar."""
+
+    t = partial(translate, language=language)
+
+    with st.container(key="page_heading"):
+        with st.container(
+            key="page_header_row",
+            horizontal=True,
+            horizontal_alignment="distribute",
+            vertical_alignment="top",
+            gap="small",
+        ):
+            with st.container(key="page_header_title", width="content"):
+                st.title(t(f"nav.{page_id}"))
+
+            with st.container(
+                key="header_toolbar",
+                width="content",
+                horizontal=True,
+                horizontal_alignment="right",
+                vertical_alignment="center",
+                gap="small",
+                border=False,
+            ):
+                for mode, icon in (
+                    ("light", ":material/light_mode:"),
+                    ("dark", ":material/dark_mode:"),
+                ):
+                    label = t(f"theme.{mode}")
+
+                    with st.container(
+                        key=f"theme_control_{mode}",
+                        width=34,
+                    ):
+                        st.button(
+                            label,
+                            icon=icon,
+                            key=f"theme_{mode}",
+                            help=label,
+                            type="primary" if theme.mode == mode else "secondary",
+                            width="stretch",
+                            size="small",
+                            wrap=False,
+                            on_click=set_theme_mode,
+                            args=(mode,),
+                        )
+
+                with st.container(key="header_language", width=68):
+                    with st.popover(
+                        language.upper(),
+                        help=t("sidebar.language"),
+                        key="header_language_menu",
+                        width="stretch",
+                        size="small",
+                    ):
+                        st.radio(
+                            t("sidebar.language"),
+                            options=list(LANGUAGE_LABELS),
+                            format_func=str.upper,
+                            key="language",
+                            label_visibility="collapsed",
+                        )
+
+                render_api_control(client, language)
+
+        if page_id == "overview":
+            with st.container(key="page_header_caption"):
+                st.markdown(t("dashboard.caption"))
 
 
 def render_analytics_view(
@@ -318,75 +462,7 @@ def main() -> None:
 
         render_navigation(language)
 
-        with st.container(key="sidebar_preferences"):
-            with st.expander(t("sidebar.preferences_panel"), expanded=False):
-                st.selectbox(
-                    t("sidebar.language"),
-                    options=list(LANGUAGE_LABELS),
-                    format_func=LANGUAGE_LABELS.__getitem__,
-                    key="language",
-                )
-
-                st.selectbox(
-                    t("sidebar.theme"),
-                    options=["light", "dark"],
-                    format_func=lambda mode: t(f"theme.{mode}"),
-                    key="theme_mode",
-                )
-
-                st.divider()
-
-                st.subheader(t("sidebar.backend_status"))
-
-                if st.button(
-                    t("sidebar.check_api_status"),
-                    key="check_api_status",
-                ):
-                    try:
-                        health = client.get_health()
-
-                        if health.get("status") == "healthy":
-                            st.session_state["api_status"] = (
-                                "healthy",
-                                "status.api_connected",
-                            )
-
-                        else:
-                            st.session_state["api_status"] = (
-                                "warning",
-                                "status.api_unexpected",
-                            )
-
-                    except APIClientError as exc:
-                        st.session_state["api_status"] = (
-                            "error",
-                            (exc.code, exc.detail),
-                        )
-
-                api_status = st.session_state["api_status"]
-
-                if api_status is not None:
-                    status, message = api_status
-
-                    if status == "healthy":
-                        st.success(t(message))
-
-                    elif status == "warning":
-                        st.warning(t(message))
-
-                    else:
-                        st.error(
-                            translate_api_error(
-                                *message,
-                                language=language,
-                            )
-                        )
-
-    with st.container(key="page_heading"):
-        st.title(t(f"nav.{active_page}"))
-
-        if active_page == "overview":
-            st.markdown(t("dashboard.caption"))
+    render_page_header(active_page, language, theme, client)
 
     if uploaded_file is None:
         reset_analysis()

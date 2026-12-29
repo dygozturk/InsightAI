@@ -64,7 +64,7 @@ def build_dashboard_styles(theme: DashboardTheme) -> str:
 
 [data-testid="stMainBlockContainer"] {{
     max-width: 1600px;
-    padding-top: 3.5rem;
+    padding-top: 4.25rem;
     padding-inline: clamp(1rem, 2.5vw, 2.75rem);
     padding-bottom: 2.5rem;
 }}
@@ -350,11 +350,109 @@ def build_dashboard_styles(theme: DashboardTheme) -> str:
     flex-shrink: 0;
 }}
 
-[data-testid="stApp"] .st-key-page_heading [data-testid="stMarkdownContainer"] p {{
+[data-testid="stApp"] .st-key-page_header_caption [data-testid="stMarkdownContainer"] p {{
     color: var(--insight-muted);
     line-height: 1.45;
     margin: 0 !important;
     padding: 0.1rem 0 0.2rem;
+}}
+
+/* Compact toolbar aligned with Streamlit’s native top-right menu. */
+.st-key-page_header_row {{
+    align-items: flex-start;
+    overflow: visible;
+}}
+
+.st-key-header_toolbar {{
+    box-sizing: border-box;
+    background-color: var(--insight-surface);
+    border: 1px solid var(--insight-border);
+    border-radius: 8px;
+    padding: 0.15rem 0.2rem;
+    max-width: 100%;
+    overflow: visible;
+}}
+
+.st-key-header_toolbar,
+.st-key-header_toolbar > [data-testid="stHorizontalBlock"] {{
+    gap: 0.25rem !important;
+    align-items: center;
+}}
+
+.st-key-header_toolbar :is(.st-key-theme_control_light,
+    .st-key-theme_control_dark) button {{
+    position: relative;
+    min-height: 1.75rem !important;
+    height: 1.75rem;
+    min-width: 0;
+    padding: 0.1rem;
+    justify-content: center;
+    gap: 0;
+    border-radius: 6px;
+}}
+
+/* Keep the localized button labels available to assistive technology. */
+.st-key-header_toolbar :is(.st-key-theme_control_light,
+    .st-key-theme_control_dark) button [data-testid="stMarkdownContainer"] {{
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}}
+
+[data-testid="stApp"] .st-key-header_toolbar
+    :is(.st-key-theme_control_light, .st-key-theme_control_dark)
+    :is([data-testid="stBaseButton-primary"], button[kind="primary"]) {{
+    background-color: var(--insight-nav-background);
+    border-color: var(--insight-accent);
+    color: var(--insight-nav-text);
+}}
+
+.st-key-header_toolbar :is([data-testid="stPopoverButton"],
+    [data-testid="stPopover"] > button) {{
+    background: var(--insight-surface) !important;
+    color: var(--insight-text) !important;
+    border: 1px solid var(--insight-border);
+    border-radius: 8px;
+    font-size: 0.75rem;
+    min-height: 1.75rem !important;
+    height: 1.75rem;
+    padding: 0.1rem 0.35rem;
+}}
+
+.st-key-header_toolbar :is([data-testid="stPopoverButton"],
+    [data-testid="stPopover"] > button) p {{
+    color: var(--insight-text) !important;
+    font-size: 0.75rem;
+    font-weight: 600;
+}}
+
+/* Keep both header popover panels readable in light and dark themes. */
+[data-testid="stPopoverBody"] {{
+    background-color: var(--insight-surface) !important;
+    color: var(--insight-text) !important;
+    border-color: var(--insight-border) !important;
+}}
+
+[data-testid="stPopoverBody"] [data-testid="stRadio"] label p {{
+    color: var(--insight-text) !important;
+}}
+
+/* The native header is 3.75rem tall; center the toolbar at 1.875rem.
+   Reserve the rightmost space for Streamlit's own three-dot menu. */
+@media (min-width: 769px) {{
+    .st-key-header_toolbar {{
+        position: fixed !important;
+        top: 1.875rem;
+        right: 3.25rem;
+        transform: translateY(-50%);
+        width: max-content !important;
+        max-width: calc(100vw - 6.5rem);
+        margin: 0 !important;
+        z-index: 1000001;
+    }}
 }}
 
 /* Give the sidebar room at the top without increasing the width. */
@@ -526,7 +624,7 @@ def build_dashboard_styles(theme: DashboardTheme) -> str:
     color: var(--insight-assistant-text) !important;
 }}
 
-/* Data and preferences remain accessible in compact disclosure panels. */
+/* Dataset and API status remain accessible in compact disclosure panels. */
 [data-testid="stSidebar"] :is(
     .st-key-sidebar_dataset, .st-key-sidebar_preferences
 ) [data-testid="stExpander"] details {{

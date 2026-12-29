@@ -119,7 +119,7 @@ def test_sidebar_layout_uses_scoped_spacing_and_left_alignment():
     assert 'justify-content: flex-start !important;' in styles
     assert 'text-align: left !important;' in styles
     assert 'margin: 0 !important;' in styles
-    assert 'padding-top: 3.5rem;' in styles
+    assert 'padding-top: 4.25rem;' in styles
     assert 'margin: 0.65rem 0 0.15rem;' not in styles
 
 

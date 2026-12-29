@@ -73,7 +73,7 @@ def upload_dataset(
 def click_button(at, label):
     button = next(
         button
-        for button in at.sidebar.button
+        for button in at.button
         if button.label == label
     )
 
@@ -91,6 +91,16 @@ def navigate_page(at, page_id):
     assert at.session_state["active_page"] == page_id
 
 
+def select_theme(at, mode):
+    """Switch appearance through the real header control."""
+
+    at.button(key=f"theme_{mode}").click().run()
+
+    assert not at.exception
+    assert at.session_state["theme_mode"] == mode
+    assert at.button(key=f"theme_{mode}").proto.type == "primary"
+
+
 def test_initial_dashboard(dashboard):
     at, client = dashboard
 
@@ -98,7 +108,8 @@ def test_initial_dashboard(dashboard):
     assert at.session_state["analysis_report"] is None
     assert at.session_state["analysis_selection"] is None
     assert at.sidebar.selectbox(key="analytics_engine").value == "pandas"
-    assert at.sidebar.selectbox(key="language").value == "en"
+    assert at.radio(key="language").value == "en"
+    assert list(at.radio(key="language").proto.options) == ["EN", "TR", "DE", "IT", "FR"]
 
     assert "Overview" in [
         title.value for title in at.title
@@ -417,9 +428,7 @@ def test_analysis_renders_all_charts(dashboard):
         ("light", LIGHT_THEME),
         ("dark", DARK_THEME),
     ):
-        at.sidebar.selectbox(
-            key="theme_mode"
-        ).select(mode).run()
+        select_theme(at, mode)
 
         assert not at.exception
         assert at.session_state["theme_mode"] == mode
@@ -440,7 +449,7 @@ def test_analysis_renders_all_charts(dashboard):
             client.query_dataset.assert_not_called()
 
     navigate_page(at, "overview")
-    at.sidebar.selectbox(key="theme_mode").select("light").run()
+    select_theme(at, "light")
 
     assert not at.exception
     assert len(at.metric) == 4
@@ -529,9 +538,7 @@ def test_analysis_renders_data_quality(dashboard):
         ("dark", DARK_THEME),
         ("light", LIGHT_THEME),
     ):
-        at.sidebar.selectbox(
-            key="theme_mode"
-        ).select(mode).run()
+        select_theme(at, mode)
 
         assert not at.exception
         assert at.session_state["theme_mode"] == mode
@@ -885,9 +892,7 @@ def test_error_retranslation_on_language_change(
         error.value for error in at.error
     ]
 
-    at.sidebar.selectbox(
-        key="language"
-    ).select("tr").run()
+    at.radio(key="language").set_value("tr").run()
 
     assert not at.exception
     assert at.session_state["language"] == "tr"
@@ -901,9 +906,7 @@ def test_error_retranslation_on_language_change(
         error.value for error in at.error
     ]
 
-    at.sidebar.selectbox(
-        key="language"
-    ).select("en").run()
+    at.radio(key="language").set_value("en").run()
 
     assert not at.exception
     assert at.session_state["language"] == "en"
@@ -944,9 +947,7 @@ def test_language_change_preserves_analysis_and_query(
     assert query_result == response
 
     for language in ("tr", "de", "fr", "it", "en"):
-        at.sidebar.selectbox(
-            key="language"
-        ).select(language).run()
+        at.radio(key="language").set_value(language).run()
 
         assert not at.exception
         assert at.session_state["language"] == language
@@ -974,49 +975,39 @@ def test_language_change_preserves_analysis_and_query(
 def test_theme_default_and_localized_options(dashboard):
     at, client = dashboard
 
-    theme_selectbox = at.sidebar.selectbox(key="theme_mode")
-
     assert at.session_state["theme_mode"] == "light"
-    assert theme_selectbox.value == "light"
-    assert theme_selectbox.label == "Appearance"
-    assert theme_selectbox.options == ["Light mode", "Dark mode"]
+    assert at.button(key="theme_light").proto.type == "primary"
+    assert at.button(key="theme_dark").proto.type == "secondary"
 
-    theme_selectbox.select("dark").run()
-
-    assert not at.exception
-    assert at.session_state["theme_mode"] == "dark"
-    assert at.sidebar.selectbox(key="theme_mode").value == "dark"
+    select_theme(at, "dark")
 
     localized_options = [
-        ("tr", "Görünüm", "Gündüz modu", "Gece modu"),
-        ("de", "Darstellung", "Heller Modus", "Dunkler Modus"),
-        ("fr", "Apparence", "Mode clair", "Mode sombre"),
-        ("it", "Aspetto", "Modalità chiara", "Modalità scura"),
-        ("en", "Appearance", "Light mode", "Dark mode"),
+        ("tr", "Gündüz modu", "Gece modu"),
+        ("de", "Heller Modus", "Dunkler Modus"),
+        ("fr", "Mode clair", "Mode sombre"),
+        ("it", "Modalità chiara", "Modalità scura"),
+        ("en", "Light mode", "Dark mode"),
     ]
 
-    for language, label, light_label, dark_label in localized_options:
-        at.sidebar.selectbox(
-            key="language"
-        ).select(language).run()
+    for language, light_label, dark_label in localized_options:
+        at.radio(key="language").set_value(language).run()
 
         assert not at.exception
         assert at.session_state["language"] == language
         assert at.session_state["theme_mode"] == "dark"
 
-        theme_selectbox = at.sidebar.selectbox(key="theme_mode")
+        light_button = at.button(key="theme_light")
+        dark_button = at.button(key="theme_dark")
 
-        assert theme_selectbox.value == "dark"
-        assert theme_selectbox.label == label
-        assert theme_selectbox.options == [light_label, dark_label]
+        assert light_button.label == light_label
+        assert light_button.proto.help == light_label
+        assert light_button.proto.type == "secondary"
+        assert dark_button.label == dark_label
+        assert dark_button.proto.help == dark_label
+        assert dark_button.proto.type == "primary"
 
-    at.sidebar.selectbox(
-        key="theme_mode"
-    ).select("light").run()
-
-    assert not at.exception
-    assert at.session_state["theme_mode"] == "light"
-    assert at.sidebar.selectbox(key="theme_mode").value == "light"
+    select_theme(at, "light")
+    assert at.button(key="theme_dark").proto.type == "secondary"
 
     client.get_health.assert_not_called()
     client.analyze_dataset.assert_not_called()
@@ -1080,9 +1071,7 @@ def test_theme_change_preserves_analysis_query_and_api_status(
     ]
 
     for mode in ("dark", "light"):
-        at.sidebar.selectbox(
-            key="theme_mode"
-        ).select(mode).run()
+        select_theme(at, mode)
 
         assert not at.exception
         assert at.session_state["theme_mode"] == mode
@@ -1169,9 +1158,7 @@ def test_theme_change_preserves_api_errors(dashboard):
     assert sorted(error.value for error in at.error) == query_messages
 
     for mode in ("dark", "light"):
-        at.sidebar.selectbox(
-            key="theme_mode"
-        ).select(mode).run()
+        select_theme(at, mode)
 
         assert not at.exception
         assert at.session_state["theme_mode"] == mode
@@ -1224,9 +1211,7 @@ def test_theme_change_applies_dashboard_styles(
     ):
         render_html.reset_mock()
 
-        at.sidebar.selectbox(
-            key="theme_mode"
-        ).select(mode).run()
+        select_theme(at, mode)
 
         assert not at.exception
         assert at.session_state["theme_mode"] == mode
@@ -1266,9 +1251,7 @@ def test_sales_kpis_use_dedicated_style_container(
 
     container.reset_mock()
 
-    at.sidebar.selectbox(
-        key="theme_mode"
-    ).select("dark").run()
+    select_theme(at, "dark")
 
     assert not at.exception
     container.assert_any_call(key="sales_kpis")
@@ -1293,8 +1276,8 @@ def test_active_page_state_is_independent_of_dashboard_preferences(
 
     assert "Product Analysis" in [item.value for item in at.title]
 
-    at.sidebar.selectbox(key="language").select("tr").run()
-    at.sidebar.selectbox(key="theme_mode").select("dark").run()
+    at.radio(key="language").set_value("tr").run()
+    select_theme(at, "dark")
 
     assert not at.exception
     assert at.session_state["active_page"] == "products"
@@ -1339,9 +1322,27 @@ def test_navigation_menu_has_all_destinations(dashboard):
     assert at.sidebar.file_uploader[0].key == "dataset_upload"
     assert at.sidebar.button(key="run_analysis").proto.disabled
     assert at.sidebar.selectbox(key="analytics_engine").value == "pandas"
-    assert at.sidebar.selectbox(key="language").value == "en"
-    assert at.sidebar.selectbox(key="theme_mode").value == "light"
-    assert at.sidebar.button(key="check_api_status").label == "Check API status"
+    assert at.radio(key="language").value == "en"
+    assert list(at.radio(key="language").proto.options) == ["EN", "TR", "DE", "IT", "FR"]
+    assert at.button(key="theme_light").proto.type == "primary"
+    assert at.button(key="theme_dark").proto.type == "secondary"
+    assert not any(
+        widget.key in {"language", "theme_mode"}
+        for widget in at.sidebar.selectbox
+    )
+    assert not any(
+        widget.key == "language"
+        for widget in at.sidebar.radio
+    )
+    assert not any(
+        button.key in {"theme_light", "theme_dark"}
+        for button in at.sidebar.button
+    )
+    assert at.button(key="check_api_status").label == "Check API status"
+    assert not any(
+        button.key == "check_api_status"
+        for button in at.sidebar.button
+    )
 
     navigate_page(at, "sales")
 
@@ -1355,7 +1356,7 @@ def test_navigation_menu_has_all_destinations(dashboard):
         ("it", "Analisi delle vendite"),
         ("en", "Sales Analysis"),
     ):
-        at.sidebar.selectbox(key="language").select(language).run()
+        at.radio(key="language").set_value(language).run()
 
         assert not at.exception
         assert at.session_state["active_page"] == "sales"
@@ -1415,9 +1416,9 @@ def test_query_draft_survives_hidden_widgets_without_execution(
     assert at.session_state["query_result"] is None
     client.query_dataset.assert_not_called()
 
-    at.sidebar.selectbox(key="language").select("tr").run()
-    at.sidebar.selectbox(key="theme_mode").select("dark").run()
-    at.sidebar.selectbox(key="language").select("en").run()
+    at.radio(key="language").set_value("tr").run()
+    select_theme(at, "dark")
+    at.radio(key="language").set_value("en").run()
 
     assert not at.exception
     assert at.session_state["query_preferences"] == expected
