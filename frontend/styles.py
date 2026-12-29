@@ -227,17 +227,19 @@ def build_dashboard_styles(theme: DashboardTheme) -> str:
 /* Compact metrics without truncating long translated labels or large values. */
 [data-testid="stApp"] :is(.st-key-sales_kpis, .st-key-overview_secondary_kpis)
     [data-testid="stMetric"] {{
-    padding: 0.65rem 0.8rem;
-    min-height: 5.5rem;
+    box-sizing: border-box;
+    padding: 0.45rem 0.7rem !important;
+    min-height: 4.35rem;
+    height: auto !important;
     min-width: 0;
-    border-radius: 14px;
-    gap: 0.25rem !important;
+    border-radius: 12px;
+    gap: 0.2rem !important;
 }}
 
 [data-testid="stApp"] :is(.st-key-sales_kpis, .st-key-overview_secondary_kpis)
     [data-testid="stMetricLabel"] {{
-    min-height: 2.3em;
-    height: auto;
+    min-height: 1.3em;
+    height: auto !important;
     white-space: normal;
     overflow: visible;
 }}
@@ -270,6 +272,55 @@ def build_dashboard_styles(theme: DashboardTheme) -> str:
 [data-testid="stApp"] .st-key-overview_secondary_kpis
     [data-testid="stMetricValue"] * {{
     color: var(--insight-text) !important;
+}}
+
+/* Use compact, normal-flow chart cards. Never overlap a heading with Plotly. */
+[class*="st-key-overview_trend_"] {{
+    background-color: var(--insight-surface);
+    border-color: var(--insight-border) !important;
+    border-radius: 14px;
+    gap: 0.4rem !important;
+}}
+
+[class*="st-key-overview_trend_"] > [data-testid="stVerticalBlock"] {{
+    gap: 0.4rem !important;
+}}
+
+/* Streamlit reserves space at the element-container level. Reserve a full
+   heading line there, not just on the inner h2/h3, and let translations wrap. */
+[class*="st-key-overview_trend_"] :is(
+    [data-testid="stElementContainer"], .element-container
+):has(:is(h2, h3)),
+[class*="st-key-overview_trend_"] :is(
+    [data-testid="stHeading"], [data-testid="stHeadingWithActionElements"]
+) {{
+    box-sizing: border-box;
+    min-height: 1.65rem !important;
+    height: auto !important;
+    flex: 0 0 auto !important;
+    overflow: visible !important;
+}}
+
+[data-testid="stApp"] [class*="st-key-overview_trend_"] :is(h2, h3) {{
+    font-size: 1rem;
+    line-height: 1.35;
+    margin: 0 !important;
+    padding: 0 !important;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}}
+
+[class*="st-key-overview_trend_"] :is(
+    [data-testid="stElementContainer"], .element-container
+):has([data-testid="stPlotlyChart"]) {{
+    flex-shrink: 0;
+    margin-top: 0.15rem;
+}}
+
+[data-testid="stApp"] [class*="st-key-overview_trend_"]
+    [data-testid="stCaptionContainer"] p {{
+    font-size: 0.75rem;
+    line-height: 1.35;
 }}
 
 /* Native widget surfaces */
@@ -414,31 +465,77 @@ def build_dashboard_styles(theme: DashboardTheme) -> str:
     border-radius: 14px;
 }}
 
-/* Allocate space at the element level, not with collapsed text margins. */
+/* Reserve the whole header in flow: metadata must never sit under a KPI. */
 .st-key-page_heading,
 .st-key-page_heading > [data-testid="stVerticalBlock"] {{
-    gap: 0.7rem !important;
+    box-sizing: border-box;
+    gap: 0.2rem !important;
+    min-height: 3.7rem;
+    height: auto !important;
+    flex-shrink: 0 !important;
+    overflow: visible !important;
 }}
 
 [data-testid="stApp"] .st-key-page_heading h1 {{
-    font-size: clamp(1.65rem, 2.4vw, 2.2rem);
+    font-size: clamp(1.4rem, 2vw, 1.75rem);
     line-height: 1.25;
-    margin: 0;
-    padding: 0 0 0.35rem;
+    margin: 0 !important;
+    padding: 0 !important;
 }}
 
 .st-key-page_heading :is([data-testid="stElementContainer"],
-    .element-container):has(h1) {{
-    min-height: 3.1rem;
+    .element-container):has(h1),
+.st-key-page_header_title :is(
+    [data-testid="stHeading"], [data-testid="stHeadingWithActionElements"]
+) {{
+    min-height: 2.2rem;
     height: auto !important;
     flex-shrink: 0;
+    overflow: visible !important;
 }}
 
-[data-testid="stApp"] .st-key-page_header_caption [data-testid="stMarkdownContainer"] p {{
+.st-key-page_header_metadata,
+.st-key-page_header_metadata > [data-testid="stHorizontalBlock"] {{
+    gap: 0.15rem 0.8rem !important;
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: 1.35rem;
+    height: auto !important;
+    flex-shrink: 0 !important;
+    overflow: visible !important;
+}}
+
+/* Size the native element wrappers as well as the visible caption text. */
+:is(.st-key-page_header_caption, .st-key-page_header_status),
+:is(.st-key-page_header_caption, .st-key-page_header_status) :is(
+    [data-testid="stElementContainer"], .element-container,
+    [data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"]
+) {{
+    box-sizing: border-box;
+    min-height: 1.1rem;
+    height: auto !important;
+    flex-shrink: 0 !important;
+    overflow: visible !important;
+}}
+
+[data-testid="stApp"] :is(.st-key-page_header_caption, .st-key-page_header_status)
+    :is([data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"]) p {{
     color: var(--insight-muted);
-    line-height: 1.45;
+    font-size: 0.78rem;
+    line-height: 1.35;
     margin: 0 !important;
-    padding: 0.1rem 0 0.2rem;
+    padding: 0 !important;
+}}
+
+/* No empty status row before analysis or after an invalidated upload. */
+.st-key-page_header_status:has([data-testid="stEmpty"]) {{
+    display: none;
+}}
+
+[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"],
+[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlockBorderWrapper"]
+    > [data-testid="stVerticalBlock"] {{
+    gap: 0.6rem !important;
 }}
 
 /* Compact toolbar aligned with Streamlit’s native top-right menu. */
@@ -527,6 +624,10 @@ def build_dashboard_styles(theme: DashboardTheme) -> str:
 /* The native header is 3.75rem tall; center the toolbar at 1.875rem.
    Reserve the rightmost space for Streamlit's own three-dot menu. */
 @media (min-width: 769px) {{
+    [data-testid="stMainBlockContainer"] {{
+        padding-top: 3.85rem;
+    }}
+
     .st-key-header_toolbar {{
         position: fixed !important;
         top: 1.875rem;
@@ -536,6 +637,44 @@ def build_dashboard_styles(theme: DashboardTheme) -> str:
         max-width: calc(100vw - 6.5rem);
         margin: 0 !important;
         z-index: 1000001;
+    }}
+}}
+
+/* On wide desktops, use the left side of the native header band rather
+   than leaving its full height empty above the page title. The title and
+   status stay in document flow; only their paint layer is raised above
+   Streamlit's opaque header. The right-side controls keep their own layer. */
+@media (min-width: 1150px) {{
+    [data-testid="stMainBlockContainer"] {{
+        padding-top: 0.75rem !important;
+    }}
+
+    .st-key-page_header_title,
+    .st-key-page_header_metadata {{
+        position: relative;
+        z-index: 1000001;
+        pointer-events: none;
+    }}
+
+    /* The native title container is content-sized, not page-width-sized.
+       Do not subtract toolbar width from that intrinsically sized parent. */
+    .st-key-page_header_title {{
+        width: max-content !important;
+        min-width: max-content !important;
+        max-width: none !important;
+        flex: 0 0 auto !important;
+    }}
+
+    .st-key-page_header_title [data-testid="stElementContainer"] {{
+        width: max-content !important;
+        min-width: max-content !important;
+        max-width: none !important;
+    }}
+
+    [data-testid="stApp"] .st-key-page_header_title h1 {{
+        white-space: nowrap !important;
+        overflow-wrap: normal !important;
+        word-break: normal !important;
     }}
 }}
 
@@ -706,6 +845,153 @@ def build_dashboard_styles(theme: DashboardTheme) -> str:
 
 [data-testid="stApp"] .st-key-navigation_assistant button p {{
     color: var(--insight-assistant-text) !important;
+}}
+
+/* The dataset popover takes one row in the sidebar, even when opened. */
+[data-testid="stSidebar"] .st-key-sidebar_dataset,
+[data-testid="stSidebar"] .st-key-sidebar_dataset > [data-testid="stVerticalBlock"] {{
+    gap: 0.2rem !important;
+}}
+
+[data-testid="stSidebar"] .st-key-sidebar_dataset :is(
+    [data-testid="stPopoverButton"], [data-testid="stPopover"] > button
+) {{
+    width: 100%;
+    background: var(--insight-surface) !important;
+    color: var(--insight-text) !important;
+    border: 1px solid var(--insight-border);
+    border-radius: 8px;
+    min-height: 1.95rem !important;
+    height: auto !important;
+    padding: 0.2rem 0.5rem !important;
+    justify-content: space-between;
+}}
+
+[data-testid="stSidebar"] .st-key-sidebar_dataset :is(
+    [data-testid="stPopoverButton"], [data-testid="stPopover"] > button
+) p {{
+    color: var(--insight-text) !important;
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}}
+
+/* Reserve the filename's own line before the navigation group starts. */
+[data-testid="stSidebar"] .st-key-sidebar_dataset :is(
+    [data-testid="stElementContainer"], .element-container
+):has([data-testid="stCaptionContainer"]),
+[data-testid="stSidebar"] .st-key-sidebar_dataset [data-testid="stCaptionContainer"] {{
+    min-height: 1.1rem;
+    height: auto !important;
+    flex-shrink: 0 !important;
+    overflow: visible !important;
+}}
+
+[data-testid="stSidebar"] .st-key-sidebar_dataset:has([data-testid="stCaptionContainer"]) {{
+    padding-bottom: 0.2rem;
+}}
+
+[data-testid="stSidebar"] .st-key-sidebar_dataset [data-testid="stCaptionContainer"] p {{
+    font-size: 0.72rem;
+    line-height: 1.3;
+    margin: 0 !important;
+    overflow-wrap: anywhere;
+}}
+
+.st-key-dataset_popup_content,
+.st-key-dataset_popup_content > [data-testid="stVerticalBlock"] {{
+    gap: 0.45rem !important;
+}}
+
+.st-key-dataset_popup_content [data-testid="stFileUploaderDropzone"] {{
+    background-color: var(--insight-surface) !important;
+    border-color: var(--insight-border) !important;
+    padding: 0.45rem !important;
+    min-height: 0;
+    height: auto !important;
+}}
+
+.st-key-dataset_popup_content [data-testid="stWidgetLabel"] p {{
+    font-size: 0.8rem;
+}}
+
+.st-key-dataset_popup_content :is(
+    [data-testid="stBaseButton-primary"], button[kind="primary"]
+) {{
+    background-color: var(--insight-primary-background) !important;
+    color: var(--insight-primary-text) !important;
+    border-color: var(--insight-primary-background) !important;
+    min-height: 2rem !important;
+}}
+
+.st-key-dataset_popup_content :is(
+    [data-testid="stBaseButton-primary"], button[kind="primary"]
+) p {{
+    color: var(--insight-primary-text) !important;
+}}
+
+/* Preserve the native sidebar-collapse control without dedicating a full
+   empty row to it. The brand has its own reserved right-hand icon space. */
+@media (min-width: 769px) {{
+    [data-testid="stSidebar"] [data-testid="stSidebarContent"] {{
+        position: relative;
+    }}
+
+    [data-testid="stSidebar"] [data-testid="stSidebarHeader"] {{
+        position: absolute !important;
+        top: 0.45rem;
+        right: 0.55rem;
+        left: auto;
+        width: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        z-index: 3;
+    }}
+
+    [data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{
+        padding-top: 0.8rem !important;
+    }}
+
+    .st-key-sidebar_shell,
+    .st-key-sidebar_shell > [data-testid="stVerticalBlock"] {{
+        gap: 0.55rem !important;
+    }}
+
+    .st-key-sidebar_brand,
+    .st-key-sidebar_brand > [data-testid="stVerticalBlock"] {{
+        gap: 0.2rem !important;
+        min-height: 3.4rem;
+        height: auto !important;
+        flex-shrink: 0 !important;
+    }}
+
+    .st-key-sidebar_brand :is(
+        [data-testid="stElementContainer"], .element-container
+    ):has([data-testid="stMarkdownContainer"] p),
+    .st-key-sidebar_brand [data-testid="stMarkdownContainer"]:has(p) {{
+        min-height: 1.2rem;
+        height: auto !important;
+        flex-shrink: 0 !important;
+        overflow: visible !important;
+    }}
+
+    [data-testid="stApp"] .st-key-sidebar_brand h1 {{
+        font-size: 1.35rem;
+        padding: 0 2rem 0 0;
+    }}
+
+    .st-key-sidebar_brand :is([data-testid="stElementContainer"],
+        .element-container):has(h1) {{
+        overflow: visible !important;
+    }}
+
+    [data-testid="stApp"] .st-key-sidebar_brand [data-testid="stMarkdownContainer"] p {{
+        font-size: 0.74rem;
+        line-height: 1.3;
+        padding: 0;
+    }}
 }}
 
 /* Dataset and API status remain accessible in compact disclosure panels. */

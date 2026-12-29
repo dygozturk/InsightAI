@@ -199,6 +199,32 @@ def test_upload_without_analysis(dashboard):
     client.analyze_dataset.assert_not_called()
 
 
+def test_dataset_popover_keeps_selected_file_visible(dashboard):
+    at, client = dashboard
+
+    def sidebar_texts():
+        return {
+            item.proto.body
+            for item in (
+                *at.sidebar.get("markdown"),
+                *at.sidebar.get("caption"),
+            )
+        }
+
+    assert "sales.csv" not in sidebar_texts()
+    assert at.sidebar.button(key="run_analysis").proto.disabled
+
+    upload_dataset(at)
+    assert "sales.csv" in sidebar_texts()
+    assert not at.sidebar.button(key="run_analysis").proto.disabled
+
+    at.sidebar.file_uploader[0].clear().run()
+    assert not at.exception
+    assert "sales.csv" not in sidebar_texts()
+    assert at.sidebar.button(key="run_analysis").proto.disabled
+    client.analyze_dataset.assert_not_called()
+
+
 def test_analysis_success_and_persistence(dashboard):
     at, client = dashboard
 
@@ -233,6 +259,43 @@ def test_analysis_success_and_persistence(dashboard):
     assert at.session_state["analysis_report"] is not None
 
     client.analyze_dataset.assert_called_once()
+
+
+def test_compact_header_status_tracks_current_analysis(dashboard):
+    at, client = dashboard
+
+    def status_text(language, engine):
+        return (
+            translate("analysis.completed", language)
+            + " · "
+            + translate("analysis.engine", language, engine=engine)
+        )
+
+    def caption_texts():
+        return {
+            element.proto.body
+            for element in (*at.get("markdown"), *at.get("caption"))
+        }
+
+    initial_status = status_text("en", "Pandas")
+
+    assert initial_status not in caption_texts()
+    upload_dataset(at)
+    click_button(at, "Run analysis")
+
+    assert initial_status in caption_texts()
+
+    at.radio(key="language").set_value("tr").run()
+    assert not at.exception
+    assert initial_status not in caption_texts()
+    translated_status = status_text("tr", "Pandas")
+    assert translated_status in caption_texts()
+    client.analyze_dataset.assert_called_once()
+
+    at.sidebar.selectbox(key="analytics_engine").select_index(1).run()
+    assert not at.exception
+    assert translated_status not in caption_texts()
+    assert at.session_state["analysis_report"] is None
 
 
 @pytest.mark.parametrize(
@@ -376,6 +439,26 @@ def test_analysis_renders_all_charts(dashboard):
         "monthly_orders": [
             {"Month": "2009-12", "Orders": 2},
         ],
+        "monthly_units_sold": [
+            {"Month": "2009-12", "Units": 4},
+        ],
+        "monthly_aov": [
+            {"Month": "2009-12", "AOV": 13.0},
+        ],
+        "monthly_revenue_growth": [
+            {
+                "Month": "2009-12",
+                "GrowthRate": None,
+                "GrowthStatus": "no_previous_month",
+                "IsComparable": False,
+            },
+            {
+                "Month": "2010-01",
+                "GrowthRate": 25.0,
+                "GrowthStatus": "comparable",
+                "IsComparable": True,
+            },
+        ],
         "top_revenue_products": [
             {
                 "StockCode": "85049",
@@ -405,7 +488,14 @@ def test_analysis_renders_all_charts(dashboard):
         "overview": (
             "Overview",
             8,
-            {"Monthly Revenue", "Monthly Orders", "Top Revenue Products"},
+            {
+                "Monthly Revenue",
+                "Monthly Orders",
+                "Monthly Units Sold",
+                "Monthly Average Order Value",
+                "Monthly Revenue Growth",
+                "Top Revenue Products",
+            },
         ),
         "sales": (
             "Sales Analysis",
@@ -430,7 +520,7 @@ def test_analysis_renders_all_charts(dashboard):
 
     # Charts survive unrelated actions while staying on the same page.
     click_button(at, "Check API status")
-    assert_chart_theme(at, LIGHT_THEME, 3)
+    assert_chart_theme(at, LIGHT_THEME, 6)
 
     for mode, theme in (
         ("light", LIGHT_THEME),
@@ -461,7 +551,7 @@ def test_analysis_renders_all_charts(dashboard):
 
     assert not at.exception
     assert len(at.metric) == 8
-    assert_chart_theme(at, LIGHT_THEME, 3)
+    assert_chart_theme(at, LIGHT_THEME, 6)
 
     client.analyze_dataset.assert_called_once()
 

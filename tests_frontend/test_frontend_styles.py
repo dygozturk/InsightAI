@@ -127,7 +127,7 @@ def test_heading_slots_reserve_vertical_space():
     styles = build_dashboard_styles(LIGHT_THEME)
 
     assert ':has(h1)' in styles
-    assert 'min-height: 3.1rem;' in styles
+    assert 'min-height: 2.2rem;' in styles
     assert 'min-height: 2.15rem;' in styles
     assert 'min-height: 1.65rem;' in styles
     assert 'flex-shrink: 0;' in styles

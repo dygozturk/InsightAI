@@ -204,6 +204,20 @@ def mock_chart_ui(monkeypatch):
             "Monthly Orders",
             "Monthly orders data is unavailable.",
         ),
+        (
+            components.render_monthly_units_sold,
+            "monthly_units_sold",
+            [{"Month": "2009-12", "Units": 4}],
+            "Monthly Units Sold",
+            "Monthly units-sold data is unavailable.",
+        ),
+        (
+            components.render_monthly_aov,
+            "monthly_aov",
+            [{"Month": "2009-12", "AOV": 13.0}],
+            "Monthly Average Order Value",
+            "Monthly average order value data is unavailable.",
+        ),
     ],
 )
 @pytest.mark.parametrize("has_data", [True, False])
@@ -257,6 +271,37 @@ def test_render_time_series_chart(
 
         mock_chart_ui.plotly_chart.assert_not_called()
         mock_chart_ui.caption.assert_not_called()
+
+
+@pytest.mark.parametrize("has_comparable_data", [True, False])
+@pytest.mark.parametrize("theme", [LIGHT_THEME, DARK_THEME])
+def test_render_monthly_revenue_growth(mock_chart_ui, has_comparable_data, theme):
+    data = {
+        "monthly_revenue_growth": [
+            {
+                "Month": "2010-02",
+                "GrowthRate": 25.0,
+                "GrowthStatus": "comparable" if has_comparable_data else "partial_period",
+                "IsComparable": has_comparable_data,
+            }
+        ]
+    }
+    components.render_monthly_revenue_growth(data, theme=theme)
+    mock_chart_ui.subheader.assert_called_once_with("Monthly Revenue Growth")
+    mock_chart_ui.caption.assert_called_once_with(
+        "Only comparable months are plotted. Other periods are excluded, not zero."
+    )
+    if has_comparable_data:
+        mock_chart_ui.plotly_chart.assert_called_once()
+        call = mock_chart_ui.plotly_chart.call_args
+        assert call.kwargs["key"] == "monthly_revenue_growth_chart"
+        assert call.args[0].layout.paper_bgcolor == theme.surface
+        mock_chart_ui.info.assert_not_called()
+    else:
+        mock_chart_ui.plotly_chart.assert_not_called()
+        mock_chart_ui.info.assert_called_once_with(
+            "No comparable monthly revenue growth data is available."
+        )
 
 
 @pytest.mark.parametrize(

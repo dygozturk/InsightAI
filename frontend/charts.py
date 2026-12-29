@@ -1,5 +1,7 @@
 """Interactive Plotly charts for InsightAI."""
 
+import math
+
 import plotly.graph_objects as go
 
 from frontend.i18n import (
@@ -47,7 +49,8 @@ def _apply_chart_theme(
         linecolor=theme.border,
         zerolinecolor=theme.border,
         tickfont=dict(color=theme.muted_text),
-        title=dict(font=dict(color=theme.text)),
+        automargin=True,
+        title=dict(font=dict(color=theme.text), standoff=12),
     )
 
     figure.update_xaxes(**axis_style)
@@ -107,15 +110,15 @@ def _build_monthly_bar_chart(
 
     figure.update_layout(
         separators="".join(get_number_separators(language)),
-        height=340,
+        height=230,
         xaxis_title=translate("field.month", language),
         yaxis_title=label,
         showlegend=False,
         margin=dict(
-            l=20,
-            r=20,
-            t=20,
-            b=35,
+            l=65,
+            r=16,
+            t=12,
+            b=48,
         ),
     )
 
@@ -175,6 +178,150 @@ def build_monthly_orders_chart(
         color=theme.chart_colors[1],
         theme=theme,
     )
+
+
+def build_monthly_units_sold_chart(
+    records: object,
+    language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
+) -> go.Figure | None:
+    """Build monthly sold-unit counts."""
+
+    return _build_monthly_bar_chart(
+        records,
+        "Units",
+        translate("metric.total_units_sold", language),
+        ",d",
+        language=language,
+        color=theme.chart_colors[2],
+        theme=theme,
+    )
+
+
+def build_monthly_aov_chart(
+    records: object,
+    language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
+) -> go.Figure | None:
+    """Build monthly average order values."""
+
+    return _build_monthly_bar_chart(
+        records,
+        "AOV",
+        translate("metric.average_order_value", language),
+        ",.2f",
+        language=language,
+        color=theme.chart_colors[3],
+        theme=theme,
+    )
+
+
+def _comparable_growth_value(row: dict) -> int | float | None:
+    """Return a finite percentage only when the backend marks it comparable."""
+
+    value = row.get("GrowthRate")
+    if (
+        row.get("IsComparable") is not True
+        or row.get("GrowthStatus") != "comparable"
+        or type(value) not in (int, float)
+        or not math.isfinite(value)
+    ):
+        return None
+    return value
+
+
+def build_monthly_revenue_growth_chart(
+    records: object,
+    language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
+) -> go.Figure | None:
+    """Plot comparable month-over-month percentages without inventing zeros."""
+
+    if not isinstance(records, list) or not records:
+        return None
+
+    if any(
+        not isinstance(row, dict)
+        or not isinstance(row.get("Month"), str)
+        or not row["Month"]
+        for row in records
+    ):
+        return None
+
+    ordered = sorted(records, key=lambda row: row["Month"])
+    months = [row["Month"] for row in ordered]
+    rates = [_comparable_growth_value(row) for row in ordered]
+
+    if all(rate is None for rate in rates):
+        return None
+
+    label = translate("field.growth_rate", language)
+    hovertemplate = (
+        f"%{{x}}<br>{label}: %{{y:,.2f}}%"
+        "<extra></extra>"
+    )
+    colors = [
+        theme.chart_colors[0]
+        if rate is None or rate >= 0
+        else theme.chart_colors[1]
+        for rate in rates
+    ]
+
+    figure = go.Figure(
+        go.Bar(
+            x=months,
+            y=rates,
+            marker_color=colors,
+            hovertemplate=hovertemplate,
+        )
+    )
+
+    # A comparable zero remains visible, unlike an excluded month (None).
+    zero_months = [
+        month
+        for month, rate in zip(months, rates, strict=True)
+        if rate == 0
+    ]
+    if zero_months:
+        figure.add_trace(
+            go.Scatter(
+                x=zero_months,
+                y=[0] * len(zero_months),
+                mode="markers",
+                marker=dict(color=theme.chart_colors[0], size=7),
+                hovertemplate=hovertemplate,
+                showlegend=False,
+            )
+        )
+
+    figure.update_layout(
+        separators="".join(get_number_separators(language)),
+        height=230,
+        xaxis_title=translate("field.month", language),
+        yaxis_title=label,
+        showlegend=False,
+        margin=dict(l=65, r=16, t=12, b=48),
+    )
+    figure.update_xaxes(
+        type="category",
+        categoryorder="array",
+        categoryarray=months,
+    )
+    figure.update_yaxes(
+        rangemode="tozero",
+        tickformat=",.1f",
+        ticksuffix="%",
+    )
+    _apply_chart_theme(figure, theme)
+    figure.update_yaxes(
+        zeroline=True,
+        zerolinecolor=theme.muted_text,
+        zerolinewidth=1,
+    )
+    return figure
 
 
 def build_daily_revenue_chart(
@@ -237,10 +384,10 @@ def build_daily_revenue_chart(
         yaxis_title=revenue_label,
         showlegend=False,
         margin=dict(
-            l=20,
-            r=20,
-            t=20,
-            b=35,
+            l=65,
+            r=16,
+            t=12,
+            b=48,
         ),
     )
 

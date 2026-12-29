@@ -7,6 +7,9 @@ from frontend.charts import (
     build_monthly_revenue_chart,
     build_daily_revenue_chart,
     build_monthly_orders_chart,
+    build_monthly_units_sold_chart,
+    build_monthly_aov_chart,
+    build_monthly_revenue_growth_chart,
     build_top_revenue_customers_chart,
     build_top_revenue_products_chart,
     build_top_selling_products_chart,
@@ -147,6 +150,29 @@ def render_overview_secondary_kpis(
     )
 
 
+def _render_monthly_chart(
+    figure: go.Figure | None,
+    data_key: str,
+    language: str,
+) -> None:
+    """Render an observed-month chart with a consistent empty state."""
+
+    st.subheader(translate(f"chart.{data_key}", language))
+
+    if figure is None:
+        st.info(translate(f"chart.{data_key}_unavailable", language))
+        return
+
+    st.plotly_chart(
+        figure,
+        width="stretch",
+        theme=None,
+        key=f"{data_key}_chart",
+        config={"displaylogo": False},
+    )
+    st.caption(translate("chart.observed_months", language))
+
+
 def render_monthly_revenue(
     sales_metrics: dict,
     language: str = DEFAULT_LANGUAGE,
@@ -155,35 +181,14 @@ def render_monthly_revenue(
 ) -> None:
     """Render the monthly revenue chart."""
 
-    figure = build_monthly_revenue_chart(
-        sales_metrics.get("monthly_revenue"),
-        language=language,
-        theme=theme,
-    )
-
-    st.subheader(
-        translate("chart.monthly_revenue", language)
-    )
-
-    if figure is None:
-        st.info(
-            translate(
-                "chart.monthly_revenue_unavailable",
-                language,
-            )
-        )
-        return
-
-    st.plotly_chart(
-        figure,
-        width="stretch",
-        theme=None,
-        key="monthly_revenue_chart",
-        config={"displaylogo": False},
-    )
-
-    st.caption(
-        translate("chart.observed_months", language)
+    _render_monthly_chart(
+        build_monthly_revenue_chart(
+            sales_metrics.get("monthly_revenue"),
+            language=language,
+            theme=theme,
+        ),
+        "monthly_revenue",
+        language,
     )
 
 
@@ -235,36 +240,82 @@ def render_monthly_orders(
 ) -> None:
     """Render the monthly orders chart."""
 
-    figure = build_monthly_orders_chart(
-        sales_metrics.get("monthly_orders"),
+    _render_monthly_chart(
+        build_monthly_orders_chart(
+            sales_metrics.get("monthly_orders"),
+            language=language,
+            theme=theme,
+        ),
+        "monthly_orders",
+        language,
+    )
+
+
+def render_monthly_units_sold(
+    sales_metrics: dict,
+    language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
+) -> None:
+    """Render the monthly sold-unit chart."""
+
+    _render_monthly_chart(
+        build_monthly_units_sold_chart(
+            sales_metrics.get("monthly_units_sold"),
+            language=language,
+            theme=theme,
+        ),
+        "monthly_units_sold",
+        language,
+    )
+
+
+def render_monthly_aov(
+    sales_metrics: dict,
+    language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
+) -> None:
+    """Render the monthly average-order-value chart."""
+
+    _render_monthly_chart(
+        build_monthly_aov_chart(
+            sales_metrics.get("monthly_aov"),
+            language=language,
+            theme=theme,
+        ),
+        "monthly_aov",
+        language,
+    )
+
+
+def render_monthly_revenue_growth(
+    sales_metrics: dict,
+    language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
+) -> None:
+    """Show comparable growth and explain why other months are omitted."""
+
+    figure = build_monthly_revenue_growth_chart(
+        sales_metrics.get("monthly_revenue_growth"),
         language=language,
         theme=theme,
     )
-
-    st.subheader(
-        translate("chart.monthly_orders", language)
-    )
+    st.subheader(translate("chart.monthly_revenue_growth", language))
 
     if figure is None:
-        st.info(
-            translate(
-                "chart.monthly_orders_unavailable",
-                language,
-            )
+        st.info(translate("chart.monthly_revenue_growth_unavailable", language))
+    else:
+        st.plotly_chart(
+            figure,
+            width="stretch",
+            theme=None,
+            key="monthly_revenue_growth_chart",
+            config={"displaylogo": False},
         )
-        return
 
-    st.plotly_chart(
-        figure,
-        width="stretch",
-        theme=None,
-        key="monthly_orders_chart",
-        config={"displaylogo": False},
-    )
-
-    st.caption(
-        translate("chart.observed_months", language)
-    )
+    st.caption(translate("chart.comparable_growth_only", language))
 
 
 def _render_ranking_chart(

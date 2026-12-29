@@ -5,6 +5,7 @@ import hashlib
 from functools import partial
 
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
 
 from frontend.api_client import (
     APIClientError,
@@ -17,6 +18,9 @@ from frontend.components import (
     render_monthly_revenue,
     render_daily_revenue,
     render_monthly_orders,
+    render_monthly_units_sold,
+    render_monthly_aov,
+    render_monthly_revenue_growth,
     render_top_revenue_products,
     render_top_selling_products,
     render_top_revenue_customers,
@@ -223,8 +227,8 @@ def render_page_header(
     language: str,
     theme: DashboardTheme,
     client: InsightAPIClient,
-) -> None:
-    """Render the shared heading and compact right-aligned toolbar."""
+) -> DeltaGenerator:
+    """Render the compact heading and return its analysis-status slot."""
 
     t = partial(translate, language=language)
 
@@ -289,9 +293,55 @@ def render_page_header(
 
                 render_api_control(client, language)
 
-        if page_id == "overview":
-            with st.container(key="page_header_caption"):
-                st.markdown(t("dashboard.caption"))
+        with st.container(
+            key="page_header_metadata",
+            horizontal=True,
+            horizontal_alignment="left",
+            vertical_alignment="center",
+            gap="small",
+        ):
+            if page_id == "overview":
+                with st.container(key="page_header_caption", width="content"):
+                    st.markdown(t("dashboard.caption"))
+
+            with st.container(key="page_header_status", width="content"):
+                return st.empty()
+
+
+def render_overview_trends(
+    sales_metrics: dict,
+    language: str,
+    theme: DashboardTheme,
+) -> None:
+    """Render monthly trends and the existing product ranking in compact cards."""
+
+    rows = (
+        (
+            ("revenue", render_monthly_revenue),
+            ("orders", render_monthly_orders),
+        ),
+        (
+            ("units", render_monthly_units_sold),
+            ("aov", render_monthly_aov),
+        ),
+        (
+            ("growth", render_monthly_revenue_growth),
+            ("top_products", render_top_revenue_products),
+        ),
+    )
+    for row in rows:
+        for column, (key, renderer) in zip(
+            st.columns(2), row, strict=True,
+        ):
+            with column, st.container(
+                key=f"overview_trend_{key}",
+                border=True,
+            ):
+                renderer(
+                    sales_metrics,
+                    language=language,
+                    theme=theme,
+                )
 
 
 def render_analytics_view(
@@ -313,24 +363,16 @@ def render_analytics_view(
                     language=language,
                 )
 
-        render_monthly_revenue(
-            sales_metrics, language=language, theme=theme,
-        )
-
-        left, right = st.columns(2)
-
         if page_id == "overview":
-            with left:
-                render_monthly_orders(
-                    sales_metrics, language=language, theme=theme,
-                )
-
-            with right:
-                render_top_revenue_products(
-                    sales_metrics, language=language, theme=theme,
-                )
+            render_overview_trends(sales_metrics, language, theme)
 
         else:
+            render_monthly_revenue(
+                sales_metrics, language=language, theme=theme,
+            )
+
+            left, right = st.columns(2)
+
             with left:
                 render_daily_revenue(
                     sales_metrics, language=language, theme=theme,
@@ -447,30 +489,43 @@ def main() -> None:
             st.markdown(t("app.tagline"))
 
         with st.container(key="sidebar_dataset"):
-            with st.expander(t("sidebar.dataset_panel"), expanded=False):
-                uploaded_file = st.file_uploader(
-                    t("sidebar.upload_dataset"),
-                    type=["csv", "xlsx"],
-                    key="dataset_upload",
-                )
+            with st.popover(
+                t("sidebar.dataset_panel"),
+                icon=":material/upload_file:",
+                key="sidebar_dataset_menu",
+                width="stretch",
+                size="small",
+            ):
+                with st.container(key="dataset_popup_content", gap="small"):
+                    uploaded_file = st.file_uploader(
+                        t("sidebar.upload_dataset"),
+                        type=["csv", "xlsx"],
+                        key="dataset_upload",
+                        label_visibility="collapsed",
+                    )
 
-                engine = st.selectbox(
-                    t("sidebar.analytics_engine"),
-                    options=list(ENGINE_LABELS),
-                    format_func=ENGINE_LABELS.__getitem__,
-                    key="analytics_engine",
-                )
+                    engine = st.selectbox(
+                        t("sidebar.analytics_engine"),
+                        options=list(ENGINE_LABELS),
+                        format_func=ENGINE_LABELS.__getitem__,
+                        key="analytics_engine",
+                    )
 
-                analyze_clicked = st.button(
-                    t("sidebar.run_analysis"),
-                    type="primary",
-                    disabled=uploaded_file is None,
-                    key="run_analysis",
-                )
+                    analyze_clicked = st.button(
+                        t("sidebar.run_analysis"),
+                        type="primary",
+                        disabled=uploaded_file is None,
+                        key="run_analysis",
+                        width="stretch",
+                        size="small",
+                    )
+
+            if uploaded_file is not None:
+                st.caption(uploaded_file.name)
 
         render_navigation(language)
 
-    render_page_header(active_page, language, theme, client)
+    analysis_status = render_page_header(active_page, language, theme, client)
 
     if uploaded_file is None:
         reset_analysis()
@@ -550,7 +605,7 @@ def main() -> None:
 
         return
 
-    st.caption(
+    analysis_status.caption(
         t("analysis.completed")
         + " · "
         + t("analysis.engine", engine=ENGINE_LABELS[engine])

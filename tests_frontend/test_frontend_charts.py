@@ -5,6 +5,9 @@ from frontend.charts import (
     build_monthly_revenue_chart,
     build_daily_revenue_chart,
     build_monthly_orders_chart,
+    build_monthly_units_sold_chart,
+    build_monthly_aov_chart,
+    build_monthly_revenue_growth_chart,
     build_top_revenue_products_chart,
     build_top_selling_products_chart,
     build_top_revenue_customers_chart,
@@ -18,6 +21,9 @@ CHART_BUILDERS = [
     build_monthly_revenue_chart,
     build_daily_revenue_chart,
     build_monthly_orders_chart,
+    build_monthly_units_sold_chart,
+    build_monthly_aov_chart,
+    build_monthly_revenue_growth_chart,
     build_top_revenue_products_chart,
     build_top_selling_products_chart,
     build_top_revenue_customers_chart,
@@ -44,6 +50,18 @@ def test_unavailable_chart_data(builder, records):
             "Orders",
             "Orders",
             ",d",
+        ),
+        (
+            build_monthly_units_sold_chart,
+            "Units",
+            "Units Sold",
+            ",d",
+        ),
+        (
+            build_monthly_aov_chart,
+            "AOV",
+            "Average Order Value",
+            ",.2f",
         ),
     ],
 )
@@ -79,6 +97,11 @@ def test_monthly_bar_chart(
     assert figure.layout.yaxis.title.text == axis_title
     assert figure.layout.xaxis.type == "category"
     assert figure.layout.yaxis.rangemode == "tozero"
+    assert figure.layout.height == 230
+    assert figure.layout.margin.l >= 60
+    assert figure.layout.xaxis.automargin is True
+    assert figure.layout.yaxis.automargin is True
+    assert figure.layout.yaxis.title.standoff == 12
 
     assert f"%{{y:{value_format}}}" in (
         trace.hovertemplate
@@ -86,6 +109,82 @@ def test_monthly_bar_chart(
 
     # Original data must not be modified.
     assert records[0]["Month"] == "2010-02"
+
+
+@pytest.mark.parametrize("theme", [LIGHT_THEME, DARK_THEME])
+def test_monthly_revenue_growth_chart(theme):
+    records = [
+        {"Month": "2010-05", "GrowthRate": -12.5,
+         "GrowthStatus": "comparable", "IsComparable": True},
+        {"Month": "2010-01", "GrowthRate": None,
+         "GrowthStatus": "no_previous_month", "IsComparable": False},
+        {"Month": "2010-03", "GrowthRate": 200.0,
+         "GrowthStatus": "partial_period", "IsComparable": False},
+        {"Month": "2010-02", "GrowthRate": 25.0,
+         "GrowthStatus": "comparable", "IsComparable": True},
+        {"Month": "2010-04", "GrowthRate": 0.0,
+         "GrowthStatus": "comparable", "IsComparable": True},
+    ]
+    figure = build_monthly_revenue_growth_chart(records, theme=theme)
+    trace = figure.data[0]
+
+    assert trace.type == "bar"
+    assert list(trace.x) == [
+        "2010-01", "2010-02", "2010-03", "2010-04", "2010-05",
+    ]
+    assert list(trace.y) == [None, 25.0, None, 0.0, -12.5]
+    assert trace.marker.color[1] == theme.chart_colors[0]
+    assert trace.marker.color[-1] == theme.chart_colors[1]
+    assert figure.layout.yaxis.ticksuffix == "%"
+    assert "%{y:,.2f}%" in trace.hovertemplate
+    assert figure.layout.yaxis.zeroline is True
+    assert figure.layout.yaxis.rangemode == "tozero"
+    assert figure.layout.height == 230
+    assert figure.layout.paper_bgcolor == theme.surface
+    assert figure.layout.yaxis.automargin is True
+    assert records[0]["Month"] == "2010-05"
+
+    # Zero is an actual observed comparison, unlike None.
+    assert len(figure.data) == 2
+    assert list(figure.data[1].x) == ["2010-04"]
+    assert list(figure.data[1].y) == [0]
+
+
+def test_monthly_revenue_growth_without_zero_marker():
+    figure = build_monthly_revenue_growth_chart([
+        {"Month": "2010-02", "GrowthRate": 12.5,
+         "GrowthStatus": "comparable", "IsComparable": True},
+    ])
+    assert len(figure.data) == 1
+    assert list(figure.data[0].y) == [12.5]
+
+
+@pytest.mark.parametrize(
+    "value,status,comparable",
+    [
+        (None, "no_previous_month", False),
+        (21.0, "missing_previous_month", False),
+        (None, "zero_previous_revenue", False),
+        (75.0, "partial_period", False),
+        (25.0, "partial_period", True),
+        (25.0, "comparable", False),
+        (None, "comparable", True),
+        (True, "comparable", True),
+        ("25", "comparable", True),
+        (float("nan"), "comparable", True),
+        (float("inf"), "comparable", True),
+    ],
+)
+def test_growth_chart_omits_unusable_comparisons(value, status, comparable):
+    assert build_monthly_revenue_growth_chart([
+        {"Month": "2010-02", "GrowthRate": value,
+         "GrowthStatus": status, "IsComparable": comparable},
+    ]) is None
+
+
+@pytest.mark.parametrize("records", [[None], [{}], [{"Month": ""}]])
+def test_growth_chart_rejects_invalid_month_records(records):
+    assert build_monthly_revenue_growth_chart(records) is None
 
 
 def test_daily_revenue_chart():
@@ -324,6 +423,16 @@ def test_cleaning_distribution_chart(
             1,
         ),
         (
+            build_monthly_units_sold_chart,
+            [{"Month": "2010-01", "Units": 3}],
+            2,
+        ),
+        (
+            build_monthly_aov_chart,
+            [{"Month": "2010-01", "AOV": 13.0}],
+            3,
+        ),
+        (
             build_daily_revenue_chart,
             [{"Date": "2010-01-01", "Revenue": 20.0}],
             0,
@@ -395,9 +504,13 @@ def test_count_axes_have_integer_ticks(count, expected_step):
     ranking = build_top_selling_products_chart(
         [{"StockCode": "001", "Quantity": count}],
     )
+    monthly_units = build_monthly_units_sold_chart(
+        [{"Month": "2010-01", "Units": count}],
+    )
 
     for axis in (
         monthly.layout.yaxis,
+        monthly_units.layout.yaxis,
         ranking.layout.xaxis,
     ):
         assert axis.tickmode == "linear"
