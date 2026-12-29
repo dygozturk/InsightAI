@@ -39,6 +39,10 @@ def dashboard(monkeypatch):
             "total_orders": 2,
             "total_units_sold": 4,
             "average_order_value": 13.0,
+            "total_customers": 2,
+            "repeat_customer_rate": 0.0,
+            "average_items_per_order": 2.0,
+            "average_revenue_per_customer": 13.0,
         },
     }
 
@@ -211,6 +215,10 @@ def test_analysis_success_and_persistence(dashboard):
         "2",
         "4",
         "13.00",
+        "2",
+        "0.00%",
+        "2.00",
+        "13.00",
     ]
 
     client.analyze_dataset.assert_called_once_with(
@@ -221,7 +229,7 @@ def test_analysis_success_and_persistence(dashboard):
 
     click_button(at, "Check API status")
 
-    assert len(at.metric) == 4
+    assert len(at.metric) == 8
     assert at.session_state["analysis_report"] is not None
 
     client.analyze_dataset.assert_called_once()
@@ -306,7 +314,7 @@ def test_analysis_error_and_retry(dashboard):
 
     assert at.session_state["analysis_error"] is None
     assert at.session_state["analysis_report"] is not None
-    assert len(at.metric) == 4
+    assert len(at.metric) == 8
 
 
 @pytest.mark.parametrize(
@@ -396,7 +404,7 @@ def test_analysis_renders_all_charts(dashboard):
     pages = {
         "overview": (
             "Overview",
-            4,
+            8,
             {"Monthly Revenue", "Monthly Orders", "Top Revenue Products"},
         ),
         "sales": (
@@ -452,7 +460,7 @@ def test_analysis_renders_all_charts(dashboard):
     select_theme(at, "light")
 
     assert not at.exception
-    assert len(at.metric) == 4
+    assert len(at.metric) == 8
     assert_chart_theme(at, LIGHT_THEME, 3)
 
     client.analyze_dataset.assert_called_once()
@@ -1065,7 +1073,7 @@ def test_theme_change_preserves_analysis_query_and_api_status(
         for metric in at.metric
     ]
 
-    assert len(expected_metrics) == 4
+    assert len(expected_metrics) == 8
     assert expected_rows == [
         {"Stock Code": "85050", "Units Sold": 3},
     ]
@@ -1241,11 +1249,16 @@ def test_sales_kpis_use_dedicated_style_container(
     click_button(at, "Run analysis")
 
     container.assert_any_call(key="sales_kpis")
+    container.assert_any_call(key="overview_secondary_kpis")
 
     assert [metric.value for metric in at.metric] == [
         "26.00",
         "2",
         "4",
+        "13.00",
+        "2",
+        "0.00%",
+        "2.00",
         "13.00",
     ]
 
@@ -1255,10 +1268,15 @@ def test_sales_kpis_use_dedicated_style_container(
 
     assert not at.exception
     container.assert_any_call(key="sales_kpis")
+    container.assert_any_call(key="overview_secondary_kpis")
     assert [metric.value for metric in at.metric] == [
         "26.00",
         "2",
         "4",
+        "13.00",
+        "2",
+        "0.00%",
+        "2.00",
         "13.00",
     ]
 

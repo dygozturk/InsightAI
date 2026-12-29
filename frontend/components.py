@@ -37,6 +37,19 @@ SALES_KPIS = (
     ("metric.average_order_value", "average_order_value", 2, ""),
 )
 
+OVERVIEW_SECONDARY_KPIS = (
+    ("metric.total_customers", "total_customers", 0, ""),
+    ("metric.repeat_customer_rate", "repeat_customer_rate", 2, "%"),
+    ("metric.average_items_per_order", "average_items_per_order", 2, ""),
+    (
+        "metric.average_revenue_per_customer",
+        "average_revenue_per_customer",
+        2,
+        "",
+    ),
+)
+
+
 QUALITY_KPIS = (
     ("metric.total_rows", "total_rows", 0, ""),
     ("metric.total_columns", "total_columns", 0, ""),
@@ -117,6 +130,19 @@ def render_sales_kpis(
     _render_kpi_cards(
         sales_metrics,
         SALES_KPIS,
+        language=language,
+    )
+
+
+def render_overview_secondary_kpis(
+    sales_metrics: dict,
+    language: str = DEFAULT_LANGUAGE,
+) -> None:
+    """Render the additional customer and basket KPIs on Overview."""
+
+    _render_kpi_cards(
+        sales_metrics,
+        OVERVIEW_SECONDARY_KPIS,
         language=language,
     )
 

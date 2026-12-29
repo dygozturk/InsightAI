@@ -188,6 +188,90 @@ def build_dashboard_styles(theme: DashboardTheme) -> str:
     color: var(--insight-card-text, var(--insight-text)) !important;
 }}
 
+/* Overview's second row reuses the first row's palette at a softer intensity. */
+.st-key-overview_secondary_kpis [data-testid="stHorizontalBlock"] >
+    :is([data-testid="stColumn"], [data-testid="column"]):nth-child(1) {{
+    --insight-secondary-color: var(--insight-kpi-1-background);
+}}
+
+.st-key-overview_secondary_kpis [data-testid="stHorizontalBlock"] >
+    :is([data-testid="stColumn"], [data-testid="column"]):nth-child(2) {{
+    --insight-secondary-color: var(--insight-kpi-2-background);
+}}
+
+.st-key-overview_secondary_kpis [data-testid="stHorizontalBlock"] >
+    :is([data-testid="stColumn"], [data-testid="column"]):nth-child(3) {{
+    --insight-secondary-color: var(--insight-kpi-3-background);
+}}
+
+.st-key-overview_secondary_kpis [data-testid="stHorizontalBlock"] >
+    :is([data-testid="stColumn"], [data-testid="column"]):nth-child(4) {{
+    --insight-secondary-color: var(--insight-kpi-4-background);
+}}
+
+.st-key-overview_secondary_kpis [data-testid="stMetric"] {{
+    background-color: var(--insight-surface);
+    background-color: color-mix(
+        in srgb, var(--insight-secondary-color, var(--insight-accent)) 25%,
+        var(--insight-surface)
+    );
+    border: 1px solid var(--insight-border);
+    border-color: color-mix(
+        in srgb, var(--insight-secondary-color, var(--insight-accent)) 45%,
+        var(--insight-border)
+    );
+    color: var(--insight-text);
+    border-radius: 14px;
+}}
+
+/* Compact metrics without truncating long translated labels or large values. */
+[data-testid="stApp"] :is(.st-key-sales_kpis, .st-key-overview_secondary_kpis)
+    [data-testid="stMetric"] {{
+    padding: 0.65rem 0.8rem;
+    min-height: 5.5rem;
+    min-width: 0;
+    border-radius: 14px;
+    gap: 0.25rem !important;
+}}
+
+[data-testid="stApp"] :is(.st-key-sales_kpis, .st-key-overview_secondary_kpis)
+    [data-testid="stMetricLabel"] {{
+    min-height: 2.3em;
+    height: auto;
+    white-space: normal;
+    overflow: visible;
+}}
+
+[data-testid="stApp"] :is(.st-key-sales_kpis, .st-key-overview_secondary_kpis)
+    [data-testid="stMetricLabel"] p {{
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+}}
+
+[data-testid="stApp"] :is(.st-key-sales_kpis, .st-key-overview_secondary_kpis)
+    [data-testid="stMetricValue"],
+[data-testid="stApp"] :is(.st-key-sales_kpis, .st-key-overview_secondary_kpis)
+    [data-testid="stMetricValue"] > div {{
+    font-size: clamp(1.2rem, 1.8vw, 1.65rem);
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+}}
+
+[data-testid="stApp"] .st-key-overview_secondary_kpis
+    [data-testid="stMetricValue"],
+[data-testid="stApp"] .st-key-overview_secondary_kpis
+    [data-testid="stMetricValue"] * {{
+    color: var(--insight-text) !important;
+}}
+
 /* Native widget surfaces */
 [data-testid="stApp"] [data-baseweb="select"] > div,
 [data-testid="stApp"] [data-baseweb="input"],

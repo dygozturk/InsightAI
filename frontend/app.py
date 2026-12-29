@@ -13,6 +13,7 @@ from frontend.api_client import (
 
 from frontend.components import (
     render_sales_kpis,
+    render_overview_secondary_kpis,
     render_monthly_revenue,
     render_daily_revenue,
     render_monthly_orders,
@@ -304,6 +305,13 @@ def render_analytics_view(
     if page_id in ("overview", "sales"):
         with st.container(key="sales_kpis"):
             render_sales_kpis(sales_metrics, language=language)
+
+        if page_id == "overview":
+            with st.container(key="overview_secondary_kpis"):
+                render_overview_secondary_kpis(
+                    sales_metrics,
+                    language=language,
+                )
 
         render_monthly_revenue(
             sales_metrics, language=language, theme=theme,

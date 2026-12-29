@@ -79,6 +79,88 @@ def test_render_sales_kpis(
             border=True,
         )
 
+@pytest.mark.parametrize(
+    "metrics,expected_values",
+    [
+        (
+            {
+                "total_customers": 1200,
+                "repeat_customer_rate": 25.5,
+                "average_items_per_order": 2.25,
+                "average_revenue_per_customer": 40.5,
+            },
+            ["1,200", "25.50%", "2.25", "40.50"],
+        ),
+        ({}, ["—", "—", "—", "—"]),
+        (
+            {
+                "total_customers": 0,
+                "repeat_customer_rate": 0,
+                "average_items_per_order": None,
+                "average_revenue_per_customer": float("nan"),
+            },
+            ["0", "0.00%", "—", "—"],
+        ),
+    ],
+)
+def test_render_overview_secondary_kpis(
+    monkeypatch,
+    metrics,
+    expected_values,
+):
+    columns = [Mock() for _ in range(4)]
+    mock_columns = Mock(return_value=columns)
+    monkeypatch.setattr(components.st, "columns", mock_columns)
+
+    components.render_overview_secondary_kpis(metrics)
+
+    mock_columns.assert_called_once_with(4)
+    expected_labels = [
+        "Total Customers",
+        "Repeat Purchase Rate",
+        "Average Items per Order",
+        "Revenue per Customer",
+    ]
+
+    for column, label, value in zip(
+        columns, expected_labels, expected_values, strict=True,
+    ):
+        column.metric.assert_called_once_with(
+            label=label, value=value, border=True,
+        )
+
+
+@pytest.mark.parametrize(
+    "language,expected_labels",
+    [
+        ("en", ["Total Customers", "Repeat Purchase Rate",
+                "Average Items per Order", "Revenue per Customer"]),
+        ("tr", ["Toplam Müşteri", "Tekrar Alışveriş Oranı",
+                "Sipariş Başına Ortalama Ürün", "Müşteri Başına Gelir"]),
+        ("de", ["Kunden insgesamt", "Wiederkaufrate",
+                "Artikel pro Bestellung", "Umsatz pro Kunde"]),
+        ("fr", ["Nombre de clients", "Taux de réachat",
+                "Articles par commande", "Revenu par client"]),
+        ("it", ["Clienti totali", "Tasso di riacquisto",
+                "Articoli per ordine", "Ricavo per cliente"]),
+    ],
+)
+def test_overview_secondary_kpis_are_localized(
+    monkeypatch,
+    language,
+    expected_labels,
+):
+    columns = [Mock() for _ in range(4)]
+    monkeypatch.setattr(components.st, "columns", Mock(return_value=columns))
+
+    components.render_overview_secondary_kpis({}, language=language)
+
+    for column, label in zip(columns, expected_labels, strict=True):
+        column.metric.assert_called_once_with(
+            label=label, value="—", border=True,
+        )
+
+
 @pytest.fixture
 def mock_chart_ui(monkeypatch):
     ui = Mock()
