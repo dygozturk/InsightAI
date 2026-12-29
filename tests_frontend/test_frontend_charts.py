@@ -8,6 +8,9 @@ from frontend.charts import (
     build_monthly_units_sold_chart,
     build_monthly_aov_chart,
     build_monthly_revenue_growth_chart,
+    build_overview_revenue_trend_chart,
+    build_overview_mini_chart,
+    build_chart_detail_figure,
     build_top_revenue_products_chart,
     build_top_selling_products_chart,
     build_top_revenue_customers_chart,
@@ -187,6 +190,160 @@ def test_growth_chart_rejects_invalid_month_records(records):
     assert build_monthly_revenue_growth_chart(records) is None
 
 
+@pytest.mark.parametrize("theme", [LIGHT_THEME, DARK_THEME])
+def test_overview_revenue_area_preserves_observed_values_and_gaps(theme):
+    records = [
+        {"Month": "2025-04", "Revenue": 40.0},
+        {"Month": "2025-01", "Revenue": 10.0},
+        {"Month": "2025-03", "Revenue": 30.0},
+    ]
+
+    figure = build_overview_revenue_trend_chart(records, theme=theme)
+    trace = figure.data[0]
+
+    assert trace.type == "scatter"
+    assert trace.mode == "lines+markers"
+    assert trace.fill == "tozeroy"
+    assert trace.connectgaps is False
+    assert list(trace.x) == ["2025-01", None, "2025-03", "2025-04"]
+    assert list(trace.y) == [10.0, None, 30.0, 40.0]
+    assert trace.line.color == theme.chart_colors[0]
+    assert figure.layout.height == 280
+    assert figure.layout.paper_bgcolor == theme.surface
+
+
+def test_overview_revenue_area_does_not_bridge_invalid_months():
+    figure = build_overview_revenue_trend_chart([
+        {"Month": "0000-01", "Revenue": 1.0},
+        {"Month": "2025-01", "Revenue": 2.0},
+        {"Month": "unknown", "Revenue": 3.0},
+    ])
+
+    assert list(figure.data[0].y) == [1.0, None, 2.0, None, 3.0]
+    assert build_overview_revenue_trend_chart([]) is None
+
+
+@pytest.mark.parametrize("records", [None, [], [None], [{}], [{"Month": ""}]])
+def test_overview_mini_chart_rejects_missing_or_invalid_months(records):
+    assert build_overview_mini_chart(records, build_monthly_orders_chart) is None
+
+
+@pytest.mark.parametrize("theme", [LIGHT_THEME, DARK_THEME])
+def test_overview_mini_chart_selects_six_recent_months(theme):
+    records = [
+        {"Month": f"2025-{month:02}", "Orders": month}
+        for month in range(8, 0, -1)
+    ]
+    figure = build_overview_mini_chart(
+        records, build_monthly_orders_chart, theme=theme,
+    )
+    assert figure.layout.height == 100
+    assert list(figure.data[0].x) == [f"2025-{month:02}" for month in range(3, 9)]
+    assert list(figure.data[0].y) == list(range(3, 9))
+    assert list(figure.layout.xaxis.tickvals) == ["2025-03", "2025-05", "2025-08"]
+    assert figure.layout.yaxis.showticklabels is False
+    assert len(records) == 8
+    assert figure.layout.paper_bgcolor == theme.surface
+
+
+def test_overview_mini_growth_preserves_uncomparable_months_and_zero():
+    records = [
+        {
+            "Month": "2025-01",
+            "GrowthRate": None,
+            "GrowthStatus": "no_previous_month",
+            "IsComparable": False,
+        },
+        {
+            "Month": "2025-02",
+            "GrowthRate": 0.0,
+            "GrowthStatus": "comparable",
+            "IsComparable": True,
+        },
+        {
+            "Month": "2025-03",
+            "GrowthRate": None,
+            "GrowthStatus": "partial_period",
+            "IsComparable": False,
+        },
+    ]
+    figure = build_overview_mini_chart(records, build_monthly_revenue_growth_chart)
+    assert list(figure.data[0].y) == [None, 0.0, None]
+    assert list(figure.data[1].x) == ["2025-02"]
+    assert list(figure.layout.xaxis.tickvals) == [
+        "2025-01", "2025-02", "2025-03",
+    ]
+    assert build_overview_mini_chart(
+        [records[0]], build_monthly_revenue_growth_chart,
+    ) is None
+
+
+@pytest.mark.parametrize("theme", [LIGHT_THEME, DARK_THEME])
+def test_chart_detail_restores_mini_axes_without_mutating_preview(theme):
+    records = [
+        {
+            "Month": "2025-01", "GrowthRate": None,
+            "GrowthStatus": "no_previous_month", "IsComparable": False,
+        },
+        {
+            "Month": "2025-02", "GrowthRate": 0.0,
+            "GrowthStatus": "comparable", "IsComparable": True,
+        },
+        {
+            "Month": "2025-03", "GrowthRate": -15.5,
+            "GrowthStatus": "comparable", "IsComparable": True,
+        },
+    ]
+    preview = build_overview_mini_chart(
+        records, build_monthly_revenue_growth_chart, theme=theme,
+    )
+    detail = build_chart_detail_figure(
+        preview, axis_titles=("Month", "Revenue Growth"), show_all_months=True,
+    )
+
+    assert detail.layout.height == 390
+    assert preview.layout.height == 100
+    assert detail.layout.xaxis.title.text == "Month"
+    assert detail.layout.yaxis.title.text == "Revenue Growth"
+    assert detail.layout.yaxis.showgrid is True
+    assert detail.layout.yaxis.showticklabels is True
+    assert detail.layout.yaxis.ticksuffix == "%"
+    assert preview.layout.yaxis.showticklabels is False
+    assert list(detail.data[0].y) == [None, 0.0, -15.5]
+    assert list(detail.data[1].x) == ["2025-02"]
+    assert detail.layout.paper_bgcolor == theme.surface
+
+
+def test_chart_detail_keeps_compact_product_preview_and_restores_axes():
+    records = [
+        {"StockCode": str(i), "Description": f"Product {i}", "Revenue": 20 - i}
+        for i in range(8)
+    ]
+    preview = build_top_revenue_products_chart(records, compact=True)
+    detail = build_chart_detail_figure(
+        preview, axis_titles=("Revenue", "Product"),
+    )
+    assert detail.layout.xaxis.title.text == "Revenue"
+    assert detail.layout.yaxis.title.text == "Product"
+    assert list(detail.data[0].y) == [str(i) for i in range(5)]
+    assert detail.layout.yaxis.ticktext == preview.layout.yaxis.ticktext
+    assert detail.layout.xaxis.showticklabels is True
+    assert preview.layout.xaxis.showticklabels is False
+    assert len(records) == 8
+
+
+def test_chart_detail_preserves_pie_data_and_legend():
+    preview = build_cleaning_distribution_chart({
+        "raw_rows": 100, "cleaned_rows": 90, "removed_rows": 10,
+    })
+    detail = build_chart_detail_figure(preview)
+    assert detail.layout.height == 390
+    assert detail.layout.showlegend is True
+    assert list(detail.data[0].values) == [90, 10]
+    assert detail.data[0].hole == preview.data[0].hole
+    assert preview.layout.height == 340
+
+
 def test_daily_revenue_chart():
     records = [
         {"Date": "2010-02-10", "Revenue": 40.0},
@@ -296,6 +453,74 @@ def test_ranking_chart(
     else:
         assert trace.customdata is None
         assert "Product:" not in trace.hovertemplate
+
+
+@pytest.mark.parametrize(
+    "builder,value_key",
+    [
+        (build_top_revenue_products_chart, "Revenue"),
+        (build_top_selling_products_chart, "Quantity"),
+    ],
+)
+def test_product_rankings_show_names_and_keep_stock_codes(builder, value_key):
+    records = [
+        {"StockCode": "001", "Description": "Notebook", value_key: 30},
+        {"StockCode": "002", "Description": "Notebook", value_key: 20},
+        {"StockCode": "003", "Description": "  ", value_key: 10},
+        {
+            "StockCode": "004",
+            "Description": "A rather long product description",
+            value_key: 5,
+        },
+        {"StockCode": "005", "Description": "A & B", value_key: 1},
+    ]
+
+    figure = builder(records)
+    trace = figure.data[0]
+
+    assert list(trace.y) == ["001", "002", "003", "004", "005"]
+    assert list(figure.layout.yaxis.tickvals) == list(trace.y)
+    assert list(figure.layout.yaxis.ticktext) == [
+        "Notebook · 001",
+        "Notebook · 002",
+        "003",
+        "A rather long product… · 004",
+        "A &amp; B · 005",
+    ]
+    assert trace.customdata[3] == "A rather long product description"
+    assert figure.layout.yaxis.title.text == "Product"
+
+
+@pytest.mark.parametrize("theme", [LIGHT_THEME, DARK_THEME])
+@pytest.mark.parametrize(
+    "builder,value_key",
+    [
+        (build_top_revenue_products_chart, "Revenue"),
+        (build_top_selling_products_chart, "Quantity"),
+    ],
+)
+def test_overview_product_preview_is_compact_and_does_not_mutate_data(
+    theme, builder, value_key,
+):
+    records = [
+        {
+            "StockCode": f"{index:03}",
+            "Description": f"Product {index}",
+            value_key: 100 - index,
+        }
+        for index in range(8)
+    ]
+
+    preview = builder(
+        records, compact=True, theme=theme,
+    )
+    full = builder(records, theme=theme)
+
+    assert preview.layout.height == 180
+    assert list(preview.data[0].y) == [f"{index:03}" for index in range(5)]
+    assert len(full.data[0].y) == len(records) == 8
+    assert list(full.data[0].x) == [100 - index for index in range(8)]
+    assert preview.layout.paper_bgcolor == theme.surface
 
 
 def test_ranking_chart_dynamic_height():

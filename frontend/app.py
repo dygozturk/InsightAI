@@ -18,9 +18,8 @@ from frontend.components import (
     render_monthly_revenue,
     render_daily_revenue,
     render_monthly_orders,
-    render_monthly_units_sold,
-    render_monthly_aov,
-    render_monthly_revenue_growth,
+    render_overview_revenue_trend,
+    render_overview_mini_trend,
     render_top_revenue_products,
     render_top_selling_products,
     render_top_revenue_customers,
@@ -313,35 +312,49 @@ def render_overview_trends(
     language: str,
     theme: DashboardTheme,
 ) -> None:
-    """Render monthly trends and the existing product ranking in compact cards."""
+    """Compose the reference dashboard's main trend, four mini tiles and rankings."""
 
-    rows = (
-        (
-            ("revenue", render_monthly_revenue),
-            ("orders", render_monthly_orders),
-        ),
-        (
-            ("units", render_monthly_units_sold),
-            ("aov", render_monthly_aov),
-        ),
-        (
-            ("growth", render_monthly_revenue_growth),
-            ("top_products", render_top_revenue_products),
-        ),
-    )
-    for row in rows:
-        for column, (key, renderer) in zip(
-            st.columns(2), row, strict=True,
+    revenue_column, mini_column = st.columns([1.15, 1], gap="small")
+
+    with revenue_column, st.container(
+        key="overview_trend_revenue", border=True,
+    ):
+        render_overview_revenue_trend(
+            sales_metrics, language=language, theme=theme,
+        )
+
+    with mini_column, st.container(key="overview_mini_grid", gap="small"):
+        for row in (
+            ("monthly_orders", "monthly_units_sold"),
+            ("monthly_aov", "monthly_revenue_growth"),
         ):
-            with column, st.container(
-                key=f"overview_trend_{key}",
-                border=True,
+            for column, data_key in zip(
+                st.columns(2, gap="small"), row, strict=True,
             ):
-                renderer(
-                    sales_metrics,
-                    language=language,
-                    theme=theme,
-                )
+                with column, st.container(
+                    key=f"overview_trend_mini_{data_key}", border=True,
+                ):
+                    render_overview_mini_trend(
+                        sales_metrics, data_key, language=language, theme=theme,
+                    )
+
+    with st.container(key="overview_trend_note"):
+        st.caption(translate("chart.overview_mini_note", language))
+
+    for column, (key, renderer) in zip(
+        st.columns(2, gap="small"),
+        (
+            ("top_products", render_top_revenue_products),
+            ("top_selling", render_top_selling_products),
+        ),
+        strict=True,
+    ):
+        with column, st.container(
+            key=f"overview_trend_{key}", border=True,
+        ):
+            renderer(
+                sales_metrics, language=language, theme=theme, compact=True,
+            )
 
 
 def render_analytics_view(

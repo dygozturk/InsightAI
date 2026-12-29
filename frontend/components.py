@@ -10,6 +10,9 @@ from frontend.charts import (
     build_monthly_units_sold_chart,
     build_monthly_aov_chart,
     build_monthly_revenue_growth_chart,
+    build_overview_revenue_trend_chart,
+    build_overview_mini_chart,
+    build_chart_detail_figure,
     build_top_revenue_customers_chart,
     build_top_revenue_products_chart,
     build_top_selling_products_chart,
@@ -150,6 +153,87 @@ def render_overview_secondary_kpis(
     )
 
 
+def _show_chart_dialog(
+    title: str,
+    key: str,
+    figure: go.Figure,
+    caption: str,
+    *,
+    axis_titles: tuple[str, str] | None = None,
+    show_all_months: bool = False,
+) -> None:
+    """Open an in-page, dismissible detail view of the existing chart."""
+
+    @st.dialog(title, width="medium")
+    def show() -> None:
+        with st.container(key=f"chart_detail_body_{key}"):
+            st.plotly_chart(
+                build_chart_detail_figure(
+                    figure,
+                    axis_titles=axis_titles,
+                    show_all_months=show_all_months,
+                ),
+                width="stretch",
+                theme=None,
+                key=f"{key}_detail",
+                config={"displaylogo": False},
+            )
+            st.caption(caption)
+
+    show()
+
+
+def _render_chart_heading(
+    title_key: str,
+    figure: go.Figure | None,
+    key: str,
+    language: str,
+    caption_key: str,
+    *,
+    axis_keys: tuple[str, str] | None = None,
+    show_all_months: bool = False,
+) -> None:
+    """Place an accessible detail button next to a chart's existing title."""
+
+    title = translate(title_key, language)
+    if figure is None:
+        st.subheader(title)
+        return
+
+    with st.container(
+        key=f"chart_heading_{key}",
+        horizontal=True,
+        horizontal_alignment="distribute",
+        vertical_alignment="center",
+        gap="small",
+    ):
+        st.subheader(title)
+        with st.container(key=f"chart_expand_control_{key}", width=32):
+            expand_label = translate("chart.expand", language)
+            opened = st.button(
+                expand_label,
+                icon=":material/open_in_full:",
+                key=f"expand_{key}",
+                help=expand_label,
+                type="tertiary",
+                width="stretch",
+                size="small",
+                wrap=False,
+            )
+
+    if opened:
+        axis_titles = (
+            (translate(axis_keys[0], language), translate(axis_keys[1], language))
+            if axis_keys is not None
+            else None
+        )
+        _show_chart_dialog(
+            title, key, figure, translate(caption_key, language),
+            axis_titles=axis_titles,
+            show_all_months=show_all_months,
+        )
+
+
 def _render_monthly_chart(
     figure: go.Figure | None,
     data_key: str,
@@ -157,7 +241,10 @@ def _render_monthly_chart(
 ) -> None:
     """Render an observed-month chart with a consistent empty state."""
 
-    st.subheader(translate(f"chart.{data_key}", language))
+    _render_chart_heading(
+        f"chart.{data_key}", figure, f"{data_key}_chart",
+        language, "chart.observed_months",
+    )
 
     if figure is None:
         st.info(translate(f"chart.{data_key}_unavailable", language))
@@ -206,8 +293,9 @@ def render_daily_revenue(
         theme=theme,
     )
 
-    st.subheader(
-        translate("chart.daily_revenue", language)
+    _render_chart_heading(
+        "chart.daily_revenue", figure, "daily_revenue_chart",
+        language, "chart.observed_dates",
     )
 
     if figure is None:
@@ -302,7 +390,10 @@ def render_monthly_revenue_growth(
         language=language,
         theme=theme,
     )
-    st.subheader(translate("chart.monthly_revenue_growth", language))
+    _render_chart_heading(
+        "chart.monthly_revenue_growth", figure, "monthly_revenue_growth_chart",
+        language, "chart.comparable_growth_only",
+    )
 
     if figure is None:
         st.info(translate("chart.monthly_revenue_growth_unavailable", language))
@@ -318,16 +409,111 @@ def render_monthly_revenue_growth(
     st.caption(translate("chart.comparable_growth_only", language))
 
 
+def render_overview_revenue_trend(
+    sales_metrics: dict,
+    language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
+) -> None:
+    """Render the main monthly area chart in the overview."""
+
+    figure = build_overview_revenue_trend_chart(
+        sales_metrics.get("monthly_revenue"), language, theme=theme,
+    )
+    _render_chart_heading(
+        "chart.monthly_revenue_trend", figure, "monthly_revenue_chart",
+        language, "chart.observed_months",
+    )
+    if figure is None:
+        st.info(translate("chart.monthly_revenue_unavailable", language))
+        return
+
+    st.plotly_chart(
+        figure,
+        width="stretch",
+        theme=None,
+        key="monthly_revenue_chart",
+        config={"displaylogo": False},
+    )
+    st.caption(translate("chart.observed_months", language))
+
+
+def render_overview_mini_trend(
+    sales_metrics: dict,
+    data_key: str,
+    language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
+) -> None:
+    """Show a dated latest value and recent observed-month mini chart."""
+
+    builders = {
+        "monthly_orders": (
+            "chart.monthly_orders", build_monthly_orders_chart, 0, "field.orders",
+        ),
+        "monthly_units_sold": (
+            "metric.total_units_sold", build_monthly_units_sold_chart, 0,
+            "metric.total_units_sold",
+        ),
+        "monthly_aov": (
+            "metric.average_order_value", build_monthly_aov_chart, 2,
+            "metric.average_order_value",
+        ),
+        "monthly_revenue_growth": (
+            "field.growth_rate", build_monthly_revenue_growth_chart, 2,
+            "field.growth_rate",
+        ),
+    }
+    title_key, builder, decimals, value_key = builders[data_key]
+
+    figure = build_overview_mini_chart(
+        sales_metrics.get(data_key), builder, language, theme=theme,
+    )
+    _render_chart_heading(
+        title_key, figure, f"{data_key}_chart", language,
+        "chart.comparable_growth_only"
+        if data_key == "monthly_revenue_growth"
+        else "chart.detail_recent_months",
+        axis_keys=("field.month", value_key),
+        show_all_months=True,
+    )
+    if figure is None:
+        st.info(translate(f"chart.{data_key}_unavailable", language))
+        return
+
+    latest_month = figure.data[0].x[-1]
+    latest_value = figure.data[0].y[-1]
+    if data_key == "monthly_revenue_growth":
+        value = format_percentage(latest_value, decimals, language=language)
+    else:
+        value = format_number(latest_value, decimals, language=language)
+
+    st.markdown(f"**{value}** · {latest_month}")
+    st.plotly_chart(
+        figure,
+        width="stretch",
+        theme=None,
+        key=f"{data_key}_chart",
+        config={"displaylogo": False},
+    )
+
+
 def _render_ranking_chart(
     title: str,
     figure: go.Figure | None,
     key: str,
     language: str = DEFAULT_LANGUAGE,
+    *,
+    axis_keys: tuple[str, str] | None = None,
 ) -> None:
     """Render a ranking chart or its empty state."""
 
-    st.subheader(
-        translate(title, language)
+    _render_chart_heading(
+        title, figure, key, language,
+        "chart.product_ranking_preview"
+        if axis_keys is not None
+        else "chart.detail_ranking_note",
+        axis_keys=axis_keys,
     )
 
     if figure is None:
@@ -350,19 +536,26 @@ def render_top_revenue_products(
     language: str = DEFAULT_LANGUAGE,
     *,
     theme: DashboardTheme = LIGHT_THEME,
+    compact: bool = False,
 ) -> None:
-    """Render revenue-ranked products."""
+    """Render revenue-ranked products, with an optional Overview preview."""
 
+    figure = build_top_revenue_products_chart(
+        sales_metrics.get("top_revenue_products"),
+        language=language,
+        theme=theme,
+        compact=compact,
+    )
     _render_ranking_chart(
         "chart.top_revenue_products",
-        build_top_revenue_products_chart(
-            sales_metrics.get("top_revenue_products"),
-            language=language,
-            theme=theme,
-        ),
+        figure,
         "top_revenue_products_chart",
         language=language,
+        axis_keys=("field.revenue", "field.product") if compact else None,
     )
+
+    if compact and figure is not None:
+        st.caption(translate("chart.product_ranking_preview", language))
 
 
 def render_top_selling_products(
@@ -370,19 +563,26 @@ def render_top_selling_products(
     language: str = DEFAULT_LANGUAGE,
     *,
     theme: DashboardTheme = LIGHT_THEME,
+    compact: bool = False,
 ) -> None:
-    """Render quantity-ranked products."""
+    """Render quantity-ranked products or the overview preview."""
 
+    figure = build_top_selling_products_chart(
+        sales_metrics.get("top_selling_products"),
+        language=language,
+        theme=theme,
+        compact=compact,
+    )
     _render_ranking_chart(
         "chart.top_selling_products",
-        build_top_selling_products_chart(
-            sales_metrics.get("top_selling_products"),
-            language=language,
-            theme=theme,
-        ),
+        figure,
         "top_selling_products_chart",
         language=language,
+        axis_keys=("field.quantity", "field.product") if compact else None,
     )
+
+    if compact and figure is not None:
+        st.caption(translate("chart.product_ranking_preview", language))
 
 
 def render_top_revenue_customers(
@@ -470,14 +670,14 @@ def render_data_quality(
             language=language,
         )
 
-        st.subheader(
-            translate("chart.row_retention", language)
-        )
-
         figure = build_cleaning_distribution_chart(
             cleaning_metrics,
             language=language,
             theme=theme,
+        )
+        _render_chart_heading(
+            "chart.row_retention", figure, "cleaning_distribution_chart",
+            language, "chart.detail_retention_note",
         )
 
         if figure is None:

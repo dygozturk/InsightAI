@@ -1,4 +1,4 @@
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -163,7 +163,9 @@ def test_overview_secondary_kpis_are_localized(
 
 @pytest.fixture
 def mock_chart_ui(monkeypatch):
-    ui = Mock()
+    ui = MagicMock()
+    ui.button.return_value = False
+    ui.dialog.side_effect = lambda *args, **kwargs: lambda function: function
 
     monkeypatch.setattr(
         components,
@@ -389,6 +391,169 @@ def test_render_rankings(
         assert call.kwargs["config"] == {
             "displaylogo": False,
         }
+
+@pytest.mark.parametrize(
+    "renderer,data_key,value_key,value",
+    [
+        (components.render_top_revenue_products, "top_revenue_products", "Revenue", 25.0),
+        (components.render_top_selling_products, "top_selling_products", "Quantity", 2),
+    ],
+)
+@pytest.mark.parametrize("has_data", [True, False])
+def test_render_compact_product_preview(
+    mock_chart_ui, renderer, data_key, value_key, value, has_data,
+):
+    records = [
+        {"StockCode": "001", "Description": "Notebook", value_key: value},
+    ] if has_data else []
+    renderer({data_key: records}, compact=True)
+
+    if records:
+        figure = mock_chart_ui.plotly_chart.call_args.args[0]
+        assert figure.layout.height == 180
+        mock_chart_ui.caption.assert_called_once_with(
+            "Up to 5 products. Full ranking in Product Analysis."
+        )
+    else:
+        mock_chart_ui.plotly_chart.assert_not_called()
+        mock_chart_ui.caption.assert_not_called()
+
+
+@pytest.mark.parametrize("records", [[], [{"Month": "2025-01", "Revenue": 25.0}]])
+def test_render_overview_revenue_trend(mock_chart_ui, records):
+    components.render_overview_revenue_trend({"monthly_revenue": records})
+
+    mock_chart_ui.subheader.assert_called_once_with("Monthly Revenue Trend")
+    if records:
+        assert mock_chart_ui.plotly_chart.call_args.args[0].layout.height == 280
+        mock_chart_ui.caption.assert_called_once()
+    else:
+        mock_chart_ui.info.assert_called_once()
+        mock_chart_ui.plotly_chart.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "data_key,records,title,summary",
+    [
+        (
+            "monthly_orders", [{"Month": "2025-02", "Orders": 12}],
+            "Monthly Orders", "**12** · 2025-02",
+        ),
+        (
+            "monthly_units_sold", [{"Month": "2025-02", "Units": 30}],
+            "Units Sold", "**30** · 2025-02",
+        ),
+        (
+            "monthly_aov", [{"Month": "2025-02", "AOV": 25.0}],
+            "Average Order Value", "**25.00** · 2025-02",
+        ),
+        (
+            "monthly_revenue_growth",
+            [{
+                "Month": "2025-02", "GrowthRate": 15.0,
+                "GrowthStatus": "comparable", "IsComparable": True,
+            }],
+            "Revenue Growth", "**15.00%** · 2025-02",
+        ),
+        (
+            "monthly_revenue_growth",
+            [
+                {
+                    "Month": "2025-02", "GrowthRate": 15.0,
+                    "GrowthStatus": "comparable", "IsComparable": True,
+                },
+                {
+                    "Month": "2025-03", "GrowthRate": None,
+                    "GrowthStatus": "partial_period", "IsComparable": False,
+                },
+            ],
+            "Revenue Growth", "**—** · 2025-03",
+        ),
+        ("monthly_orders", [], "Monthly Orders", None),
+    ],
+)
+def test_render_overview_mini_trend(mock_chart_ui, data_key, records, title, summary):
+    components.render_overview_mini_trend({data_key: records}, data_key)
+    mock_chart_ui.subheader.assert_called_once_with(title)
+
+    if summary is None:
+        mock_chart_ui.info.assert_called_once()
+        mock_chart_ui.plotly_chart.assert_not_called()
+    else:
+        mock_chart_ui.markdown.assert_called_once_with(summary)
+        assert mock_chart_ui.plotly_chart.call_args.args[0].layout.height == 100
+        mock_chart_ui.info.assert_not_called()
+
+
+@pytest.mark.parametrize("theme", [LIGHT_THEME, DARK_THEME])
+def test_expand_mini_chart_opens_detail_with_titles_and_same_values(
+    mock_chart_ui, theme,
+):
+    mock_chart_ui.button.return_value = True
+    records = [
+        {"Month": f"2025-{month:02}", "AOV": month + 0.5}
+        for month in range(1, 9)
+    ]
+
+    components.render_overview_mini_trend(
+        {"monthly_aov": records}, "monthly_aov", theme=theme,
+    )
+
+    mock_chart_ui.dialog.assert_called_once_with(
+        "Average Order Value", width="medium",
+    )
+    mock_chart_ui.button.assert_called_once_with(
+        "Expand chart", icon=":material/open_in_full:",
+        key="expand_monthly_aov_chart", help="Expand chart",
+        type="tertiary", width="stretch", size="small", wrap=False,
+    )
+    calls = {
+        call.kwargs["key"]: call.args[0]
+        for call in mock_chart_ui.plotly_chart.call_args_list
+    }
+    preview = calls["monthly_aov_chart"]
+    expanded = calls["monthly_aov_chart_detail"]
+
+    assert preview.layout.height == 100
+    assert expanded.layout.height == 390
+    assert expanded.layout.yaxis.title.text == "Average Order Value"
+    assert expanded.layout.xaxis.title.text == "Month"
+    assert expanded.layout.yaxis.showticklabels is True
+    assert list(expanded.layout.xaxis.tickvals) == [
+        f"2025-{month:02}" for month in range(3, 9)
+    ]
+    assert list(expanded.data[0].y) == list(preview.data[0].y)
+    assert preview.layout.yaxis.showticklabels is False
+    assert expanded.layout.paper_bgcolor == theme.surface
+    mock_chart_ui.caption.assert_called_once_with(
+        "Shows up to the six most recent months in the dataset."
+    )
+
+
+def test_expand_regular_chart_keeps_original_axes_and_caption(mock_chart_ui):
+    mock_chart_ui.button.return_value = True
+    components.render_monthly_revenue({
+        "monthly_revenue": [{"Month": "2025-01", "Revenue": 120.0}]
+    })
+
+    mock_chart_ui.dialog.assert_called_once_with("Monthly Revenue", width="medium")
+    calls = {
+        call.kwargs["key"]: call.args[0]
+        for call in mock_chart_ui.plotly_chart.call_args_list
+    }
+    assert calls["monthly_revenue_chart"].layout.height == 230
+    detail = calls["monthly_revenue_chart_detail"]
+    assert detail.layout.height == 390
+    assert detail.layout.xaxis.title.text == "Month"
+    assert detail.layout.yaxis.title.text == "Revenue"
+    assert mock_chart_ui.caption.call_count == 2
+
+
+def test_missing_chart_has_no_detail_button(mock_chart_ui):
+    components.render_monthly_orders({"monthly_orders": []})
+    mock_chart_ui.button.assert_not_called()
+    mock_chart_ui.dialog.assert_not_called()
+
 
 @pytest.mark.parametrize("theme", [LIGHT_THEME, DARK_THEME])
 def test_render_data_quality_complete(mock_chart_ui, theme):

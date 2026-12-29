@@ -489,12 +489,13 @@ def test_analysis_renders_all_charts(dashboard):
             "Overview",
             8,
             {
-                "Monthly Revenue",
+                "Monthly Revenue Trend",
                 "Monthly Orders",
-                "Monthly Units Sold",
-                "Monthly Average Order Value",
-                "Monthly Revenue Growth",
+                "Units Sold",
+                "Average Order Value",
+                "Revenue Growth",
                 "Top Revenue Products",
+                "Top Selling Products",
             },
         ),
         "sales": (
@@ -520,7 +521,7 @@ def test_analysis_renders_all_charts(dashboard):
 
     # Charts survive unrelated actions while staying on the same page.
     click_button(at, "Check API status")
-    assert_chart_theme(at, LIGHT_THEME, 6)
+    assert_chart_theme(at, LIGHT_THEME, 7)
 
     for mode, theme in (
         ("light", LIGHT_THEME),
@@ -537,6 +538,18 @@ def test_analysis_renders_all_charts(dashboard):
             assert title in [item.value for item in at.title]
             assert len(at.metric) == metric_count
             assert_chart_theme(at, theme, len(expected))
+            if page_id == "overview":
+                specs = [
+                    json.loads(chart.proto.spec)
+                    for chart in at.get("plotly_chart")
+                ]
+                assert sorted(spec["layout"]["height"] for spec in specs) == [
+                    100, 100, 100, 100, 180, 180, 280,
+                ]
+                assert any(
+                    spec["data"][0].get("fill") == "tozeroy"
+                    for spec in specs
+                )
             assert {
                 item.value for item in at.subheader
                 if item.value in all_chart_titles
@@ -551,7 +564,7 @@ def test_analysis_renders_all_charts(dashboard):
 
     assert not at.exception
     assert len(at.metric) == 8
-    assert_chart_theme(at, LIGHT_THEME, 6)
+    assert_chart_theme(at, LIGHT_THEME, 7)
 
     client.analyze_dataset.assert_called_once()
 
@@ -563,6 +576,57 @@ def test_analysis_renders_all_charts(dashboard):
     assert len(at.get("plotly_chart")) == 0
 
     assert at.session_state["analysis_report"] is None
+
+def test_overview_chart_detail_does_not_run_analysis_again(dashboard):
+    at, client = dashboard
+    client.analyze_dataset.return_value["sales_metrics"]["monthly_aov"] = [
+        {"Month": "2025-01", "AOV": 12.5},
+        {"Month": "2025-02", "AOV": 15.0},
+    ]
+    upload_dataset(at)
+    click_button(at, "Run analysis")
+
+    at.button(key="expand_monthly_aov_chart").click().run()
+
+    assert not at.exception
+    assert at.session_state["active_page"] == "overview"
+    assert len(at.metric) == 8
+    client.analyze_dataset.assert_called_once()
+    client.query_dataset.assert_not_called()
+
+
+def test_overview_product_preview_keeps_full_ranking_on_products_page(dashboard):
+    at, client = dashboard
+    metrics = client.analyze_dataset.return_value["sales_metrics"]
+    metrics["top_revenue_products"] = [
+        {
+            "StockCode": f"{index:03}",
+            "Description": f"Product {index}",
+            "Revenue": 100 - index,
+        }
+        for index in range(8)
+    ]
+
+    def ranking_spec():
+        return next(
+            spec
+            for chart in at.get("plotly_chart")
+            if (spec := json.loads(chart.proto.spec))["data"][0].get("orientation") == "h"
+        )
+
+    upload_dataset(at)
+    click_button(at, "Run analysis")
+
+    preview = ranking_spec()
+    assert preview["layout"]["height"] == 180
+    assert preview["data"][0]["y"] == [f"{index:03}" for index in range(5)]
+
+    navigate_page(at, "products")
+    full = ranking_spec()
+    assert full["data"][0]["y"] == [f"{index:03}" for index in range(8)]
+    assert len(at.session_state["analysis_report"]["sales_metrics"]["top_revenue_products"]) == 8
+    client.analyze_dataset.assert_called_once()
+
 
 def test_analysis_renders_data_quality(dashboard):
     at, client = dashboard

@@ -323,6 +323,150 @@ def build_dashboard_styles(theme: DashboardTheme) -> str:
     line-height: 1.35;
 }}
 
+/* Only the four overview mini tiles use the denser typography. */
+.st-key-overview_mini_grid,
+.st-key-overview_mini_grid > [data-testid="stVerticalBlock"],
+[class*="st-key-overview_trend_mini_"],
+[class*="st-key-overview_trend_mini_"] > [data-testid="stVerticalBlock"] {{
+    gap: 0.25rem !important;
+}}
+
+[data-testid="stApp"] [class*="st-key-overview_trend_mini_"] :is(h2, h3) {{
+    font-size: 0.87rem;
+    line-height: 1.3;
+}}
+
+[class*="st-key-overview_trend_mini_"] :is(
+    [data-testid="stElementContainer"], .element-container
+):has([data-testid="stMarkdownContainer"] p),
+[class*="st-key-overview_trend_mini_"] [data-testid="stMarkdownContainer"]:has(p) {{
+    height: auto !important;
+    min-height: 1.3rem;
+    flex-shrink: 0;
+    overflow: visible !important;
+}}
+
+[data-testid="stApp"] [class*="st-key-overview_trend_mini_"]
+    [data-testid="stMarkdownContainer"] p {{
+    font-size: 0.72rem;
+    line-height: 1.35;
+    margin: 0 !important;
+    white-space: normal;
+}}
+
+[data-testid="stApp"] [class*="st-key-overview_trend_mini_"]
+    [data-testid="stMarkdownContainer"] strong {{
+    font-size: 1.1rem;
+    font-variant-numeric: tabular-nums;
+}}
+
+.st-key-overview_trend_note {{
+    background-color: transparent;
+    border: none;
+}}
+
+[data-testid="stApp"] .st-key-overview_trend_note [data-testid="stCaptionContainer"] p {{
+    font-size: 0.72rem;
+    margin: 0 !important;
+}}
+
+/* Keep the detail action in-flow beside the chart title. */
+[class*="st-key-chart_heading_"],
+[class*="st-key-chart_heading_"] > [data-testid="stHorizontalBlock"] {{
+    flex-wrap: nowrap !important;
+    align-items: center;
+    gap: 0.35rem !important;
+    min-width: 0;
+    height: auto !important;
+    overflow: visible !important;
+}}
+
+[data-testid="stApp"] [class*="st-key-chart_heading_"] :is(
+    [data-testid="stElementContainer"], .element-container
+):has(:is(h2, h3)) {{
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: 100%;
+}}
+
+[data-testid="stApp"] [class*="st-key-chart_heading_"] :is(h2, h3) {{
+    white-space: normal !important;
+    overflow-wrap: break-word;
+}}
+
+[class*="st-key-chart_expand_control_"] {{
+    flex: 0 0 2rem !important;
+    width: 2rem !important;
+    min-width: 2rem !important;
+}}
+
+[data-testid="stApp"] [class*="st-key-chart_expand_control_"] button {{
+    position: relative;
+    min-height: 1.75rem !important;
+    height: 1.75rem;
+    min-width: 0;
+    padding: 0.1rem;
+    justify-content: center;
+    gap: 0;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: var(--insight-muted);
+    background: transparent;
+}}
+
+[data-testid="stApp"] [class*="st-key-chart_expand_control_"] button:hover {{
+    color: var(--insight-accent);
+    border-color: var(--insight-border);
+    background: var(--insight-surface);
+}}
+
+/* The button retains its translated accessible name and tooltip. */
+[class*="st-key-chart_expand_control_"] button [data-testid="stMarkdownContainer"] {{
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}}
+
+/* Suppress only fullscreen actions on Plotly charts, not zoom/reset/download. */
+[data-testid="stPlotlyChart"] :is(
+    [data-title*="fullscreen" i], [data-title*="full screen" i],
+    [title*="fullscreen" i], [title*="full screen" i],
+    [aria-label*="fullscreen" i], [aria-label*="full screen" i],
+    [data-testid="StyledFullScreenButton"]
+),
+:is([data-testid="stElementContainer"], .element-container):has(
+    [data-testid="stPlotlyChart"]
+) button:is(
+        [title*="fullscreen" i], [title*="full screen" i],
+        [aria-label*="fullscreen" i], [aria-label*="full screen" i]
+    ) {{
+    display: none !important;
+}}
+
+/* The dialog uses the current InsightAI theme rather than the native palette. */
+[role="dialog"]:has([class*="st-key-chart_detail_body_"]) {{
+    background-color: var(--insight-surface) !important;
+    color: var(--insight-text) !important;
+    border: 1px solid var(--insight-border);
+    border-radius: 14px;
+}}
+
+[role="dialog"]:has([class*="st-key-chart_detail_body_"])
+    :is(h1, h2, h3, h4, button, [data-testid="stMarkdownContainer"] p) {{
+    color: var(--insight-text) !important;
+    font-family: var(--insight-font);
+}}
+
+[role="dialog"] [class*="st-key-chart_detail_body_"] [data-testid="stCaptionContainer"] p {{
+    color: var(--insight-muted) !important;
+    font-family: var(--insight-font);
+    line-height: 1.4;
+}}
+
 /* Native widget surfaces */
 [data-testid="stApp"] [data-baseweb="select"] > div,
 [data-testid="stApp"] [data-baseweb="input"],

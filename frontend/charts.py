@@ -1,6 +1,9 @@
 """Interactive Plotly charts for InsightAI."""
 
 import math
+from collections.abc import Callable
+from datetime import date
+from html import escape
 
 import plotly.graph_objects as go
 
@@ -324,6 +327,154 @@ def build_monthly_revenue_growth_chart(
     return figure
 
 
+def _month_index(month: str) -> int | None:
+    """Convert a canonical observed month to a comparable calendar index."""
+
+    try:
+        parsed = date.fromisoformat(f"{month}-01")
+    except ValueError:
+        return None
+
+    return parsed.year * 12 + parsed.month
+
+
+def build_overview_revenue_trend_chart(
+    records: object,
+    language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
+) -> go.Figure | None:
+    """Create the overview's primary area chart without filling missing months."""
+
+    figure = build_monthly_revenue_chart(records, language, theme=theme)
+    if figure is None:
+        return None
+
+    source = figure.data[0]
+    months = []
+    values = []
+    previous = None
+
+    for month, value in zip(source.x, source.y, strict=True):
+        current = _month_index(month)
+        if months and (
+            previous is None or current is None or current != previous + 1
+        ):
+            # A missing calendar period is a visual break, never invented revenue.
+            months.append(None)
+            values.append(None)
+
+        months.append(month)
+        values.append(value)
+        previous = current
+
+    hovertemplate = source.hovertemplate
+    figure.data = ()
+    figure.add_trace(
+        go.Scatter(
+            x=months,
+            y=values,
+            mode="lines+markers",
+            line=dict(color=theme.chart_colors[0], width=2.5),
+            marker=dict(color=theme.chart_colors[0], size=6),
+            fill="tozeroy",
+            connectgaps=False,
+            hovertemplate=hovertemplate,
+        )
+    )
+    figure.update_layout(
+        height=280,
+        margin=dict(l=55, r=16, t=12, b=40),
+    )
+    return figure
+
+
+def build_overview_mini_chart(
+    records: object,
+    builder: Callable[..., go.Figure | None],
+    language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
+) -> go.Figure | None:
+    """Render at most six recent observed months using the existing builders."""
+
+    if not isinstance(records, list) or not records or any(
+        not isinstance(row, dict)
+        or not isinstance(row.get("Month"), str)
+        or not row["Month"]
+        for row in records
+    ):
+        return None
+
+    recent = sorted(records, key=lambda row: row["Month"])[-6:]
+    figure = builder(recent, language=language, theme=theme)
+    if figure is None:
+        return None
+
+    months = list(figure.layout.xaxis.categoryarray)
+    ticks = (
+        months
+        if len(months) <= 3
+        else [months[0], months[(len(months) - 1) // 2], months[-1]]
+    )
+    figure.update_layout(
+        height=100,
+        margin=dict(l=5, r=5, t=4, b=22),
+    )
+    figure.update_xaxes(
+        title_text="",
+        tickmode="array",
+        tickvals=ticks,
+        tickangle=0,
+        tickfont=dict(size=10),
+        showgrid=False,
+    )
+    figure.update_yaxes(
+        title_text="",
+        showticklabels=False,
+        showgrid=False,
+    )
+    return figure
+
+
+def build_chart_detail_figure(
+    figure: go.Figure,
+    *,
+    axis_titles: tuple[str, str] | None = None,
+    show_all_months: bool = False,
+) -> go.Figure:
+    """Copy a chart for a readable dialog, without changing its data or preview."""
+
+    detail = go.Figure(figure)
+    detail.update_layout(
+        height=390,
+        margin=dict(l=52, r=22, t=22, b=60),
+        font=dict(size=13),
+    )
+
+    if axis_titles is not None:
+        detail.update_xaxes(
+            title_text=axis_titles[0],
+            showticklabels=True,
+            showgrid=True,
+        )
+        detail.update_yaxes(
+            title_text=axis_titles[1],
+            showticklabels=True,
+            showgrid=True,
+        )
+
+    if show_all_months:
+        detail.update_xaxes(
+            tickmode="array",
+            tickvals=list(detail.layout.xaxis.categoryarray),
+            tickangle=0,
+            tickfont=dict(size=12),
+        )
+
+    return detail
+
+
 def build_daily_revenue_chart(
     records: object,
     language: str = DEFAULT_LANGUAGE,
@@ -402,6 +553,19 @@ def build_daily_revenue_chart(
     return figure
 
 
+def _product_tick_label(code: str, description: str | None) -> str:
+    """Keep the stock code visible beside a bounded, readable product name."""
+
+    name = " ".join((description or "").split())
+    if not name:
+        return escape(code)
+
+    if len(name) > 22:
+        name = name[:21].rstrip() + "…"
+
+    return f"{escape(name)} · {escape(code)}"
+
+
 def _build_ranking_chart(
     records: object,
     label_key: str,
@@ -414,11 +578,15 @@ def _build_ranking_chart(
     *,
     color: str,
     theme: DashboardTheme = LIGHT_THEME,
+    compact: bool = False,
 ) -> go.Figure | None:
     """Build a reusable horizontal ranking chart."""
 
     if not isinstance(records, list) or not records:
         return None
+
+    if compact:
+        records = records[:5]
 
     labels = [
         str(row[label_key])
@@ -474,7 +642,7 @@ def _build_ranking_chart(
 
     figure.update_layout(
         separators="".join(get_number_separators(language)),
-        height=max(300, 80 + len(labels) * 34),
+        height=180 if compact else max(300, 80 + len(labels) * 34),
         xaxis_title=value_label,
         yaxis_title=category_label,
         showlegend=False,
@@ -494,6 +662,17 @@ def _build_ranking_chart(
         automargin=True,
     )
 
+    if description_key is not None:
+        figure.update_yaxes(
+            title_text=translate("field.product", language),
+            tickmode="array",
+            tickvals=labels,
+            ticktext=[
+                _product_tick_label(code, row.get(description_key))
+                for code, row in zip(labels, records, strict=True)
+            ],
+        )
+
     figure.update_xaxes(rangemode="tozero")
 
     if value_format == ",d":
@@ -502,6 +681,16 @@ def _build_ranking_chart(
             tick0=0,
             dtick=_integer_tick_step(values),
             tickformat=",d",
+        )
+
+    if compact:
+        figure.update_layout(margin=dict(l=8, r=20, t=8, b=12))
+        figure.update_xaxes(title_text="", showticklabels=False, showgrid=False)
+        figure.update_yaxes(title_text="")
+        figure.update_traces(
+            texttemplate=f"%{{x:{value_format}}}",
+            textposition="auto",
+            textfont=dict(size=10),
         )
 
     _apply_chart_theme(figure, theme)
@@ -513,8 +702,9 @@ def build_top_revenue_products_chart(
     language: str = DEFAULT_LANGUAGE,
     *,
     theme: DashboardTheme = LIGHT_THEME,
+    compact: bool = False,
 ) -> go.Figure | None:
-    """Build the top revenue products chart."""
+    """Build the full ranking or its five-product Overview preview."""
 
     return _build_ranking_chart(
         records,
@@ -527,6 +717,7 @@ def build_top_revenue_products_chart(
         language=language,
         color=theme.chart_colors[0],
         theme=theme,
+        compact=compact,
     )
 
 
@@ -535,8 +726,9 @@ def build_top_selling_products_chart(
     language: str = DEFAULT_LANGUAGE,
     *,
     theme: DashboardTheme = LIGHT_THEME,
+    compact: bool = False,
 ) -> go.Figure | None:
-    """Build the top selling products chart."""
+    """Build the full sold-unit ranking or a five-product preview."""
 
     return _build_ranking_chart(
         records,
@@ -549,6 +741,7 @@ def build_top_selling_products_chart(
         language=language,
         color=theme.chart_colors[2],
         theme=theme,
+        compact=compact,
     )
 
 
