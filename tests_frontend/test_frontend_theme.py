@@ -36,12 +36,12 @@ def test_default_theme():
     [
         (
             LIGHT_THEME,
-            "#F3EBDD",
+            "#D8E1ED",
             (
-                "#7096D0",
-                "#B7447A",
-                "#F4BD45",
-                "#7849C9",
+                "#55A77F",
+                "#B34A7E",
+                "#E8B94E",
+                "#8657BD",
             ),
         ),
         (
@@ -135,6 +135,7 @@ def test_readable_text_colors(theme):
 
     for pair in (
         *theme.kpi_colors,
+        *theme.secondary_kpi_colors,
         theme.navigation,
         theme.assistant,
     ):
@@ -142,3 +143,72 @@ def test_readable_text_colors(theme):
             pair.background,
             pair.foreground,
         ) >= 4.5
+
+
+
+def test_approved_light_theme_surfaces_and_secondary_kpis():
+    assert (
+        LIGHT_THEME.background,
+        LIGHT_THEME.sidebar,
+        LIGHT_THEME.surface,
+        LIGHT_THEME.border,
+        LIGHT_THEME.text,
+        LIGHT_THEME.muted_text,
+        LIGHT_THEME.accent,
+        LIGHT_THEME.header,
+    ) == (
+        "#D8E1ED", "#E0E7F0", "#E9EFF6", "#C2CFDD",
+        "#293B50", "#516477", "#42607E", "#D5DFEC",
+    )
+    assert (
+        LIGHT_THEME.navigation.background,
+        LIGHT_THEME.navigation.foreground,
+    ) == ("#CEDCEC", "#344F70")
+    assert tuple(
+        (pair.background, pair.foreground)
+        for pair in LIGHT_THEME.secondary_kpi_colors
+    ) == (
+        ("#E3AE91", "#59331F"),
+        ("#B9D1AB", "#304D29"),
+        ("#C6AFE3", "#442C67"),
+        ("#EED299", "#49350D"),
+    )
+    assert LIGHT_THEME.chart_colors == tuple(
+        pair.background for pair in LIGHT_THEME.kpi_colors
+    )
+
+
+def test_dark_theme_palette_stays_unchanged():
+    assert (
+        DARK_THEME.background, DARK_THEME.sidebar, DARK_THEME.surface,
+        DARK_THEME.border, DARK_THEME.text, DARK_THEME.muted_text,
+        DARK_THEME.accent, DARK_THEME.header,
+    ) == (
+        "#22242C", "#282A34", "#30333E", "#414450",
+        "#F2EFF7", "#B9BCCA", "#20BFAE", "#2B363E",
+    )
+    assert (
+        DARK_THEME.navigation.background, DARK_THEME.navigation.foreground,
+        DARK_THEME.assistant.background, DARK_THEME.assistant.foreground,
+    ) == ("#2B4143", "#20BFAE", "#903AF3", "#FFFFFF")
+    assert tuple(
+        (pair.background, pair.foreground)
+        for pair in DARK_THEME.kpi_colors
+    ) == (
+        ("#11BFB1", "#102F30"),
+        ("#903AF3", "#FFFFFF"),
+        ("#EF9447", "#3C2112"),
+        ("#D96697", "#321628"),
+    )
+    assert DARK_THEME.chart_colors == (
+        "#20C9B7", "#A15CFF", "#EF9447", "#DF78A4",
+    )
+    assert tuple(
+        (pair.background, pair.foreground)
+        for pair in DARK_THEME.secondary_kpi_colors
+    ) == (
+        ("#604B40", "#F2EFF7"),
+        ("#28565B", "#F2EFF7"),
+        ("#5A4054", "#F2EFF7"),
+        ("#483570", "#F2EFF7"),
+    )

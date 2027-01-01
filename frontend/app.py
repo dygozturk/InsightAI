@@ -23,6 +23,8 @@ from frontend.components import (
     render_top_revenue_products,
     render_top_selling_products,
     render_top_revenue_customers,
+    render_customer_distribution,
+    render_customer_performance,
     render_data_quality,
 )
 
@@ -312,7 +314,7 @@ def render_overview_trends(
     language: str,
     theme: DashboardTheme,
 ) -> None:
-    """Compose the reference dashboard's main trend, four mini tiles and rankings."""
+    """Compose the trends, rankings and customer cards on Overview."""
 
     revenue_column, mini_column = st.columns([1.15, 1], gap="small")
 
@@ -355,6 +357,12 @@ def render_overview_trends(
             renderer(
                 sales_metrics, language=language, theme=theme, compact=True,
             )
+
+    left, right = st.columns(2, gap="small")
+    with left, st.container(key="overview_trend_customer_distribution", border=True):
+        render_customer_distribution(sales_metrics, language=language, theme=theme)
+    with right, st.container(key="overview_trend_customer_performance", border=True):
+        render_customer_performance(sales_metrics, language=language)
 
 
 def render_analytics_view(

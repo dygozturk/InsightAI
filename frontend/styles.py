@@ -3,6 +3,81 @@
 from frontend.theme import DashboardTheme
 
 
+def _build_kpi_palette_overrides(theme: DashboardTheme) -> str:
+    """Apply explicit secondary card colors when the theme defines them."""
+    if not theme.secondary_kpi_colors:
+        return ""
+
+    column_rules = "\n".join(
+        f"""[data-testid="stApp"] .st-key-overview_secondary_kpis
+    [data-testid="stHorizontalBlock"] >
+    :is([data-testid="stColumn"], [data-testid="column"]):nth-child({index}) {{
+    --insight-secondary-background: {pair.background};
+    --insight-secondary-text: {pair.foreground};
+}}"""
+        for index, pair in enumerate(theme.secondary_kpi_colors, start=1)
+    )
+
+    return f"""
+/* Explicit secondary KPI palette; themes without it keep the original mix. */
+{column_rules}
+
+[data-testid="stApp"] .st-key-sales_kpis [data-testid="stMetric"] {{
+    --insight-metric-ink: var(--insight-card-text, var(--insight-text));
+}}
+
+[data-testid="stApp"] .st-key-overview_secondary_kpis [data-testid="stMetric"] {{
+    --insight-metric-ink: var(--insight-secondary-text, var(--insight-text));
+    background-color: var(--insight-secondary-background, var(--insight-surface)) !important;
+    border-color: var(--insight-border) !important;
+    color: var(--insight-metric-ink) !important;
+}}
+
+/* Recolor the label, native icon and value, not future delta indicators. */
+[data-testid="stApp"] :is(.st-key-sales_kpis, .st-key-overview_secondary_kpis)
+    [data-testid="stMetric"] :is(
+        [data-testid="stMetricLabel"], [data-testid="stMetricLabel"] *,
+        [data-testid="stMetricValue"], [data-testid="stMetricValue"] *,
+        [data-testid="stIconMaterial"]
+    ):not([data-testid="stMetricDelta"] *) {{
+    color: var(--insight-metric-ink) !important;
+}}
+"""
+
+
+def _build_light_surface_styles(theme: DashboardTheme) -> str:
+    """Add restrained surface separation only in the light appearance."""
+    if theme.mode != "light":
+        return ""
+
+    return """
+/* Light-only surface elevation; leave surrounding notes and KPIs flat. */
+[data-testid="stApp"]
+    [class*="st-key-overview_trend_"]:not(.st-key-overview_trend_note) {
+    border-color: color-mix(in srgb, var(--insight-border) 85%, var(--insight-text)) !important;
+    box-shadow: 0 1px 3px rgba(41, 59, 80, 0.08),
+        0 5px 14px rgba(41, 59, 80, 0.11);
+}
+
+@media (min-width: 769px) {
+    [data-testid="stApp"] [data-testid="stSidebar"] {
+        border-right-color: color-mix(in srgb, var(--insight-border) 80%, var(--insight-text));
+        box-shadow: 3px 0 12px rgba(41, 59, 80, 0.10);
+    }
+}
+
+/* Give the active destination and upload control a subtle raised edge. */
+[data-testid="stApp"] .st-key-dashboard_navigation :is(
+    [data-testid="stBaseButton-primary"], button[kind="primary"]
+):not(:disabled),
+[data-testid="stSidebar"] .st-key-sidebar_dataset :is(
+    [data-testid="stPopoverButton"], [data-testid="stPopover"] > button
+) {
+    box-shadow: 0 1px 3px rgba(41, 59, 80, 0.10);
+}
+"""
+
+
 def build_dashboard_styles(theme: DashboardTheme) -> str:
     """Return a CSS-only HTML fragment for the selected dashboard theme."""
 
@@ -360,14 +435,38 @@ def build_dashboard_styles(theme: DashboardTheme) -> str:
     font-variant-numeric: tabular-nums;
 }}
 
+/* The shared explanation is a normal-flow row, not part of a chart card.
+   Reserve space on the actual Streamlit wrappers, including wrapped captions. */
 .st-key-overview_trend_note {{
     background-color: transparent;
     border: none;
+    box-sizing: border-box;
+    min-height: 1.65rem;
+    height: auto !important;
+    flex: 0 0 auto !important;
+    padding-block: 0.15rem 0.35rem;
+    overflow: visible !important;
+}}
+
+.st-key-overview_trend_note :is(
+    [data-testid="stVerticalBlock"],
+    [data-testid="stElementContainer"], .element-container,
+    [data-testid="stCaptionContainer"], [data-testid="stMarkdownContainer"]
+) {{
+    box-sizing: border-box;
+    min-height: 1.1rem;
+    height: auto !important;
+    flex: 0 0 auto !important;
+    overflow: visible !important;
 }}
 
 [data-testid="stApp"] .st-key-overview_trend_note [data-testid="stCaptionContainer"] p {{
     font-size: 0.72rem;
+    line-height: 1.45;
     margin: 0 !important;
+    padding: 0 !important;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }}
 
 /* Keep the detail action in-flow beside the chart title. */
@@ -465,6 +564,74 @@ def build_dashboard_styles(theme: DashboardTheme) -> str:
     color: var(--insight-muted) !important;
     font-family: var(--insight-font);
     line-height: 1.4;
+}}
+
+/* Customer cards share the overview surfaces and keep all rows in flow. */
+:is(.st-key-overview_trend_customer_distribution,
+    .st-key-overview_trend_customer_performance) {{
+    box-sizing: border-box;
+    min-height: 18rem;
+    height: auto !important;
+    overflow: visible !important;
+}}
+
+.st-key-overview_trend_customer_performance :is(
+    [data-testid="stElementContainer"], .element-container
+):has(.insight-customer-performance) {{
+    height: auto !important;
+    flex-shrink: 0 !important;
+    overflow: visible !important;
+}}
+
+/* Reserve the actual caption wrappers for long translations. */
+:is(.st-key-overview_trend_customer_distribution,
+    .st-key-overview_trend_customer_performance) :is(
+    [data-testid="stElementContainer"], .element-container
+):has([data-testid="stCaptionContainer"]),
+:is(.st-key-overview_trend_customer_distribution,
+    .st-key-overview_trend_customer_performance)
+    [data-testid="stCaptionContainer"] {{
+    min-height: 1.1rem;
+    height: auto !important;
+    flex-shrink: 0 !important;
+    overflow: visible !important;
+}}
+
+[data-testid="stApp"] .st-key-overview_trend_customer_performance
+    .insight-customer-performance {{
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: auto;
+    color: var(--insight-text);
+    font-family: var(--insight-font);
+    font-size: 0.82rem;
+}}
+
+.st-key-overview_trend_customer_performance .insight-customer-performance
+    :is(th, td) {{
+    padding: 0.65rem 0.1rem;
+    border: 0;
+    border-bottom: 1px solid var(--insight-border);
+    line-height: 1.35;
+}}
+
+.st-key-overview_trend_customer_performance .insight-customer-performance th {{
+    font-weight: 500;
+    text-align: left;
+    overflow-wrap: anywhere;
+    padding-right: 0.6rem;
+}}
+
+.st-key-overview_trend_customer_performance .insight-customer-performance td {{
+    font-weight: 650;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}}
+
+.st-key-overview_trend_customer_performance .insight-customer-performance
+    tr:last-child :is(th, td) {{
+    border-bottom: 0;
 }}
 
 /* Native widget surfaces */
@@ -1167,4 +1334,4 @@ def build_dashboard_styles(theme: DashboardTheme) -> str:
         padding-bottom: 1.5rem;
     }}
 }}
-</style>"""
+{_build_kpi_palette_overrides(theme)}{_build_light_surface_styles(theme)}</style>"""

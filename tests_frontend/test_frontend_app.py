@@ -479,6 +479,12 @@ def test_analysis_renders_all_charts(dashboard):
                 "Revenue": 14.0,
             },
         ],
+        "single_purchase_customers": 2,
+        "repeat_customers": 0,
+        "average_orders_per_customer": 1.0,
+        "average_units_per_customer": 2.0,
+        "top_customer_revenue_share": 53.85,
+        "customer_data_coverage": 100.0,
     })
 
     upload_dataset(at)
@@ -496,6 +502,7 @@ def test_analysis_renders_all_charts(dashboard):
                 "Revenue Growth",
                 "Top Revenue Products",
                 "Top Selling Products",
+                "Customer Distribution",
             },
         ),
         "sales": (
@@ -521,7 +528,7 @@ def test_analysis_renders_all_charts(dashboard):
 
     # Charts survive unrelated actions while staying on the same page.
     click_button(at, "Check API status")
-    assert_chart_theme(at, LIGHT_THEME, 7)
+    assert_chart_theme(at, LIGHT_THEME, 8)
 
     for mode, theme in (
         ("light", LIGHT_THEME),
@@ -539,12 +546,13 @@ def test_analysis_renders_all_charts(dashboard):
             assert len(at.metric) == metric_count
             assert_chart_theme(at, theme, len(expected))
             if page_id == "overview":
+                assert "Customer Performance" in [item.value for item in at.subheader]
                 specs = [
                     json.loads(chart.proto.spec)
                     for chart in at.get("plotly_chart")
                 ]
                 assert sorted(spec["layout"]["height"] for spec in specs) == [
-                    100, 100, 100, 100, 180, 180, 280,
+                    100, 100, 100, 100, 180, 180, 235, 280,
                 ]
                 assert any(
                     spec["data"][0].get("fill") == "tozeroy"
@@ -564,7 +572,7 @@ def test_analysis_renders_all_charts(dashboard):
 
     assert not at.exception
     assert len(at.metric) == 8
-    assert_chart_theme(at, LIGHT_THEME, 7)
+    assert_chart_theme(at, LIGHT_THEME, 8)
 
     client.analyze_dataset.assert_called_once()
 

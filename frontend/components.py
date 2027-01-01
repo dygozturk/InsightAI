@@ -1,5 +1,7 @@
 """Reusable UI components for the InsightAI dashboard."""
 
+from html import escape
+
 import plotly.graph_objects as go
 import streamlit as st
 
@@ -17,6 +19,7 @@ from frontend.charts import (
     build_top_revenue_products_chart,
     build_top_selling_products_chart,
     build_cleaning_distribution_chart,
+    build_customer_distribution_chart,
 )
 
 from frontend.formatters import (
@@ -54,6 +57,19 @@ OVERVIEW_SECONDARY_KPIS = (
         "",
     ),
 )
+
+
+# Stable metric identifiers keep the icons independent of the selected language.
+KPI_ICONS = {
+    "total_revenue": ":material/payments:",
+    "total_orders": ":material/shopping_cart:",
+    "total_units_sold": ":material/inventory_2:",
+    "average_order_value": ":material/receipt_long:",
+    "total_customers": ":material/groups:",
+    "repeat_customer_rate": ":material/repeat:",
+    "average_items_per_order": ":material/shopping_basket:",
+    "average_revenue_per_customer": ":material/account_balance_wallet:",
+}
 
 
 QUALITY_KPIS = (
@@ -121,10 +137,14 @@ def _render_kpi_cards(
             if value != MISSING_VALUE:
                 value += suffix
 
+        icon = KPI_ICONS.get(key)
+        icon_options = {"icon": icon} if icon is not None else {}
+
         column.metric(
             label=translate(label_key, language),
             value=value,
             border=True,
+            **icon_options,
         )
 
 def render_sales_kpis(
@@ -622,6 +642,69 @@ def render_rankings(
     render_top_revenue_customers(
         sales_metrics, language=language, theme=theme,
     )
+
+
+def render_customer_distribution(
+    sales_metrics: dict,
+    language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
+) -> None:
+    """Render a compact donut with a matching in-page detail dialog."""
+    figure = build_customer_distribution_chart(
+        sales_metrics, language=language, theme=theme,
+    )
+    _render_chart_heading(
+        "overview.customer_distribution", figure,
+        "overview_customer_distribution_chart", language,
+        "overview.customer_distribution_note",
+    )
+    if figure is None:
+        st.info(translate("overview.customer_distribution_unavailable", language))
+        return
+
+    st.plotly_chart(
+        figure, width="stretch", theme=None,
+        key="overview_customer_distribution_chart",
+        config={"displaylogo": False},
+    )
+    st.caption(translate("overview.customer_distribution_note", language))
+
+
+def render_customer_performance(
+    sales_metrics: dict,
+    language: str = DEFAULT_LANGUAGE,
+) -> None:
+    """Show API-provided customer measures in a compact accessible table."""
+    st.subheader(translate("overview.customer_performance", language))
+    total = sales_metrics.get("total_customers")
+    has_customers = type(total) is int and total > 0
+    definitions = (
+        ("overview.customer_orders_per", "average_orders_per_customer", False),
+        ("overview.customer_units_per", "average_units_per_customer", False),
+        ("overview.customer_revenue_per", "average_revenue_per_customer", False),
+        ("overview.customer_top_share", "top_customer_revenue_share", True),
+        ("overview.customer_coverage", "customer_data_coverage", True),
+    )
+    rows = []
+    for label_key, metric_key, percentage in definitions:
+        value = sales_metrics.get(metric_key)
+        if not has_customers and metric_key != "customer_data_coverage":
+            value = None
+
+        formatter = format_percentage if percentage else format_number
+        display = formatter(value, 2, language=language)
+        label = escape(translate(label_key, language))
+        rows.append(
+            f'<tr><th scope="row">{label}</th><td>{escape(display)}</td></tr>'
+        )
+
+    st.html(
+        '<table class="insight-customer-performance" aria-label="'
+        + escape(translate("overview.customer_performance", language), quote=True)
+        + '"><tbody>' + "".join(rows) + '</tbody></table>'
+    )
+    st.caption(translate("overview.customer_performance_note", language))
 
 
 def render_data_quality(

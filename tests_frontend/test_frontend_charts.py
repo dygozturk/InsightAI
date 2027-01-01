@@ -771,3 +771,72 @@ def test_cleaning_distribution_hides_zero_slice_label(
         f"{removed / 4 * 100:.2f}%",
     )
     assert "%{customdata}" in trace.hovertemplate
+
+
+@pytest.mark.parametrize("metrics", [
+    {},
+    {"total_customers": 4, "single_purchase_customers": None, "repeat_customers": 4},
+    {"total_customers": 4, "single_purchase_customers": True, "repeat_customers": 3},
+    {"total_customers": 4, "single_purchase_customers": -1, "repeat_customers": 5},
+    {"total_customers": 0, "single_purchase_customers": 0, "repeat_customers": 0},
+    {"total_customers": 4, "single_purchase_customers": 1, "repeat_customers": 2},
+])
+def test_customer_distribution_rejects_unavailable_or_inconsistent_counts(metrics):
+    from frontend.charts import build_customer_distribution_chart
+
+    assert build_customer_distribution_chart(metrics) is None
+
+
+@pytest.mark.parametrize("theme", [LIGHT_THEME, DARK_THEME])
+@pytest.mark.parametrize("language", ["en", "tr", "de", "fr", "it"])
+def test_customer_distribution_uses_actual_counts_and_localized_legend(theme, language):
+    from frontend.charts import build_customer_distribution_chart
+    from frontend.formatters import format_number, format_percentage
+    from frontend.i18n import translate
+
+    figure = build_customer_distribution_chart(
+        {
+            "total_customers": 150,
+            "single_purchase_customers": 20,
+            "repeat_customers": 130,
+            # Deliberately different rate: the chart trusts the exact counts.
+            "repeat_customer_rate": 1,
+        },
+        language,
+        theme=theme,
+    )
+    trace = figure.data[0]
+    assert trace.type == "pie"
+    assert trace.hole == 0.64
+    assert trace.sort is False
+    assert list(trace.values) == [20, 130]
+    assert list(trace.marker.colors) == [theme.chart_colors[0], theme.chart_colors[3]]
+    assert figure.layout.paper_bgcolor == theme.surface
+    for index, (key, count) in enumerate(zip(
+        ("overview.customer_one_time", "overview.customer_repeat"),
+        (20, 130),
+        strict=True,
+    )):
+        assert trace.labels[index] == (
+            f"{translate(key, language)}: {format_number(count, 0, language=language)}"
+            f" ({format_percentage(count / 150 * 100, 2, language=language)})"
+        )
+        assert translate(key, language) != key
+    assert figure.layout.annotations[0].text.startswith("<b>150</b>")
+    detail = build_chart_detail_figure(figure)
+    assert detail.layout.height == 390
+    assert list(detail.data[0].values) == [20, 130]
+    assert detail.layout.annotations[0].text == figure.layout.annotations[0].text
+    assert figure.layout.height == 235
+
+
+@pytest.mark.parametrize("counts", [(5, 0), (0, 5)])
+def test_customer_distribution_accepts_zero_for_one_segment(counts):
+    from frontend.charts import build_customer_distribution_chart
+
+    figure = build_customer_distribution_chart({
+        "total_customers": 5,
+        "single_purchase_customers": counts[0],
+        "repeat_customers": counts[1],
+    })
+    assert list(figure.data[0].values) == list(counts)

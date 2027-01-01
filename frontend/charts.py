@@ -13,6 +13,7 @@ from frontend.i18n import (
 )
 
 from frontend.formatters import (
+    format_number,
     format_percentage,
     get_date_format,
     get_number_separators,
@@ -764,6 +765,69 @@ def build_top_revenue_customers_chart(
         color=theme.chart_colors[0],
         theme=theme,
     )
+
+
+def build_customer_distribution_chart(
+    sales_metrics: dict,
+    language: str = DEFAULT_LANGUAGE,
+    *,
+    theme: DashboardTheme = LIGHT_THEME,
+) -> go.Figure | None:
+    """Show actual identified-customer counts; never infer counts from rates."""
+    total = sales_metrics.get("total_customers")
+    counts = (
+        sales_metrics.get("single_purchase_customers"),
+        sales_metrics.get("repeat_customers"),
+    )
+    for value in (total, *counts):
+        if type(value) is not int or value < 0:
+            return None
+    if total == 0 or sum(counts) != total:
+        return None
+
+    labels = [
+        f"{translate(key, language)}: {format_number(count, 0, language=language)}"
+        f" ({format_percentage(count / total * 100, 2, language=language)})"
+        for key, count in zip(
+            ("overview.customer_one_time", "overview.customer_repeat"),
+            counts,
+            strict=True,
+        )
+    ]
+    figure = go.Figure(data=[go.Pie(
+        labels=labels,
+        values=counts,
+        hole=0.64,
+        sort=False,
+        marker=dict(
+            colors=[theme.chart_colors[0], theme.chart_colors[3]],
+            line=dict(color=theme.surface, width=1),
+        ),
+        textinfo="none",
+        hovertemplate="%{label}<extra></extra>",
+    )])
+    figure.update_layout(
+        height=235,
+        showlegend=True,
+        margin=dict(l=12, r=12, t=8, b=52),
+        legend=dict(
+            orientation="h", x=0.5, xanchor="center", y=-0.08,
+            yanchor="top", font=dict(size=11),
+            itemclick=False, itemdoubleclick=False,
+        ),
+        separators="".join(get_number_separators(language)),
+    )
+    figure.add_annotation(
+        text=(
+            f"<b>{format_number(total, 0, language=language)}</b><br>"
+            f"{escape(translate('metric.total_customers', language))}"
+        ),
+        x=0.5, y=0.5, xref="paper", yref="paper",
+        showarrow=False,
+        font=dict(size=15, color=theme.text),
+    )
+    _apply_chart_theme(figure, theme)
+    return figure
 
 
 def build_cleaning_distribution_chart(

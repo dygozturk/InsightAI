@@ -7,6 +7,21 @@ from frontend.components import render_sales_kpis
 from frontend.theme import DARK_THEME, LIGHT_THEME
 
 
+EXPECTED_SALES_ICONS = (
+    ":material/payments:",
+    ":material/shopping_cart:",
+    ":material/inventory_2:",
+    ":material/receipt_long:",
+)
+
+EXPECTED_SECONDARY_ICONS = (
+    ":material/groups:",
+    ":material/repeat:",
+    ":material/shopping_basket:",
+    ":material/account_balance_wallet:",
+)
+
+
 @pytest.mark.parametrize(
     "sales_metrics,expected_values",
     [
@@ -67,17 +82,44 @@ def test_render_sales_kpis(
         "Average Order Value",
     ]
 
-    for column, label, value in zip(
+    for column, label, value, icon in zip(
         mock_columns,
         expected_labels,
         expected_values,
+        EXPECTED_SALES_ICONS,
         strict=True,
     ):
         column.metric.assert_called_once_with(
             label=label,
             value=value,
             border=True,
+            icon=icon,
         )
+
+
+@pytest.mark.parametrize("language", ["en", "tr", "de", "fr", "it"])
+def test_sales_kpi_icons_are_language_independent(monkeypatch, language):
+    columns = [Mock() for _ in range(4)]
+    monkeypatch.setattr(components.st, "columns", Mock(return_value=columns))
+
+    render_sales_kpis({}, language=language)
+
+    label_keys = (
+        "metric.total_revenue",
+        "metric.total_orders",
+        "metric.total_units_sold",
+        "metric.average_order_value",
+    )
+    for column, label_key, icon in zip(
+        columns, label_keys, EXPECTED_SALES_ICONS, strict=True,
+    ):
+        column.metric.assert_called_once_with(
+            label=components.translate(label_key, language),
+            value="—",
+            border=True,
+            icon=icon,
+        )
+
 
 @pytest.mark.parametrize(
     "metrics,expected_values",
@@ -122,11 +164,12 @@ def test_render_overview_secondary_kpis(
         "Revenue per Customer",
     ]
 
-    for column, label, value in zip(
-        columns, expected_labels, expected_values, strict=True,
+    for column, label, value, icon in zip(
+        columns, expected_labels, expected_values,
+        EXPECTED_SECONDARY_ICONS, strict=True,
     ):
         column.metric.assert_called_once_with(
-            label=label, value=value, border=True,
+            label=label, value=value, border=True, icon=icon,
         )
 
 
@@ -155,9 +198,11 @@ def test_overview_secondary_kpis_are_localized(
 
     components.render_overview_secondary_kpis({}, language=language)
 
-    for column, label in zip(columns, expected_labels, strict=True):
+    for column, label, icon in zip(
+        columns, expected_labels, EXPECTED_SECONDARY_ICONS, strict=True,
+    ):
         column.metric.assert_called_once_with(
-            label=label, value="—", border=True,
+            label=label, value="—", border=True, icon=icon,
         )
 
 
@@ -685,3 +730,98 @@ def test_render_data_quality_incomplete_metrics(mock_chart_ui):
     )
 
     ui.plotly_chart.assert_not_called()
+
+
+@pytest.mark.parametrize("has_data", [False, True])
+@pytest.mark.parametrize("theme", [LIGHT_THEME, DARK_THEME])
+def test_render_customer_distribution(mock_chart_ui, has_data, theme):
+    metrics = {
+        "total_customers": 10,
+        "single_purchase_customers": 8,
+        "repeat_customers": 2,
+    } if has_data else {}
+    components.render_customer_distribution(metrics, theme=theme)
+
+    mock_chart_ui.subheader.assert_called_once_with("Customer Distribution")
+    if has_data:
+        call = mock_chart_ui.plotly_chart.call_args
+        assert call.kwargs["key"] == "overview_customer_distribution_chart"
+        assert list(call.args[0].data[0].values) == [8, 2]
+        assert call.args[0].layout.paper_bgcolor == theme.surface
+        mock_chart_ui.info.assert_not_called()
+        mock_chart_ui.caption.assert_called_once()
+    else:
+        mock_chart_ui.info.assert_called_once_with(
+            "Customer distribution data is unavailable."
+        )
+        mock_chart_ui.plotly_chart.assert_not_called()
+        mock_chart_ui.button.assert_not_called()
+        mock_chart_ui.caption.assert_not_called()
+
+
+def test_customer_distribution_detail_keeps_counts_and_legend(mock_chart_ui):
+    mock_chart_ui.button.return_value = True
+    components.render_customer_distribution({
+        "total_customers": 10,
+        "single_purchase_customers": 8,
+        "repeat_customers": 2,
+    })
+    mock_chart_ui.dialog.assert_called_once_with("Customer Distribution", width="medium")
+    calls = {
+        call.kwargs["key"]: call.args[0]
+        for call in mock_chart_ui.plotly_chart.call_args_list
+    }
+    preview = calls["overview_customer_distribution_chart"]
+    detail = calls["overview_customer_distribution_chart_detail"]
+    assert list(preview.data[0].values) == list(detail.data[0].values)
+    assert list(preview.data[0].labels) == list(detail.data[0].labels)
+    assert detail.layout.height == 390
+    assert preview.layout.height == 235
+    assert mock_chart_ui.caption.call_count == 2
+
+
+@pytest.mark.parametrize("total,expected", [
+    (150, ("4.26", "32.60", "458.56", "21.35%", "95.00%")),
+    (0, ("—", "—", "—", "—", "95.00%")),
+    (None, ("—", "—", "—", "—", "95.00%")),
+])
+def test_customer_performance_table_uses_api_values_without_inventing_averages(
+    mock_chart_ui, total, expected,
+):
+    components.render_customer_performance({
+        "total_customers": total,
+        "average_orders_per_customer": 4.26,
+        "average_units_per_customer": 32.6,
+        "average_revenue_per_customer": 458.56,
+        "top_customer_revenue_share": 21.35,
+        "customer_data_coverage": 95,
+        "total_orders": 99999,
+    })
+    mock_chart_ui.subheader.assert_called_once_with("Customer Performance")
+    html = mock_chart_ui.html.call_args.args[0]
+    assert 'class="insight-customer-performance"' in html
+    assert html.count('<th scope="row">') == 5
+    for value in expected:
+        assert f"<td>{value}</td>" in html
+    assert "99999" not in html
+    mock_chart_ui.caption.assert_called_once()
+
+
+def test_customer_performance_preserves_real_zero_coverage(mock_chart_ui):
+    components.render_customer_performance({"total_customers": 0, "customer_data_coverage": 0})
+    html = mock_chart_ui.html.call_args.args[0]
+    assert html.count("<td>—</td>") == 4
+    assert "<td>0.00%</td>" in html
+
+
+@pytest.mark.parametrize("language", ["en", "tr", "de", "fr", "it"])
+def test_customer_performance_localizes_labels_and_missing_values(mock_chart_ui, language):
+    from frontend.i18n import translate
+
+    components.render_customer_performance({"total_customers": 2}, language=language)
+    header = translate("overview.customer_performance", language)
+    assert header != "overview.customer_performance"
+    mock_chart_ui.subheader.assert_called_once_with(header)
+    html = mock_chart_ui.html.call_args.args[0]
+    assert html.count("<td>—</td>") == 5
+    assert translate("overview.customer_coverage", language) in html

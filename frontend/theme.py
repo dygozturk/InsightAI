@@ -38,31 +38,39 @@ class DashboardTheme:
 
     kpi_colors: tuple[ColorPair, ...]
     chart_colors: tuple[str, ...]
+    secondary_kpi_colors: tuple[ColorPair, ...] = ()
 
 
 LIGHT_THEME = DashboardTheme(
     mode="light",
-    background="#F3EBDD",
-    sidebar="#F8F1E5",
-    surface="#FFFAF1",
-    border="#E7DDCC",
-    text="#34475E",
-    muted_text="#56697E",
-    accent="#527EBB",
-    navigation=ColorPair("#E2EAF4", "#355C94"),
-    header="#E7EDF4",
-    assistant=ColorPair("#7849C9", "#FFFFFF"),
+    background="#D8E1ED",
+    sidebar="#E0E7F0",
+    surface="#E9EFF6",
+    border="#C2CFDD",
+    text="#293B50",
+    muted_text="#516477",
+    accent="#42607E",
+    navigation=ColorPair("#CEDCEC", "#344F70"),
+    header="#D5DFEC",
+    assistant=ColorPair("#8657BD", "#FFFFFF"),
     kpi_colors=(
-        ColorPair("#7096D0", "#172B46"),
-        ColorPair("#B7447A", "#FFFFFF"),
-        ColorPair("#F4BD45", "#573D0D"),
-        ColorPair("#7849C9", "#FFFFFF"),
+        ColorPair("#55A77F", "#0E3324"),
+        ColorPair("#B34A7E", "#FFFFFF"),
+        ColorPair("#E8B94E", "#49350D"),
+        ColorPair("#8657BD", "#FFFFFF"),
     ),
     chart_colors=(
-        "#7096D0",
-        "#B7447A",
-        "#F4BD45",
-        "#7849C9",
+        "#55A77F",
+        "#B34A7E",
+        "#E8B94E",
+        "#8657BD",
+    ),
+    # Independent hues avoid suggesting a vertical relationship with sales KPIs.
+    secondary_kpi_colors=(
+        ColorPair("#E3AE91", "#59331F"),
+        ColorPair("#B9D1AB", "#304D29"),
+        ColorPair("#C6AFE3", "#442C67"),
+        ColorPair("#EED299", "#49350D"),
     ),
 )
 
@@ -90,6 +98,13 @@ DARK_THEME = DashboardTheme(
         "#A15CFF",
         "#EF9447",
         "#DF78A4",
+    ),
+    # Keep the dark muted hues, but avoid pairing them vertically with sales KPIs.
+    secondary_kpi_colors=(
+        ColorPair("#604B40", "#F2EFF7"),
+        ColorPair("#28565B", "#F2EFF7"),
+        ColorPair("#5A4054", "#F2EFF7"),
+        ColorPair("#483570", "#F2EFF7"),
     ),
 )
 
